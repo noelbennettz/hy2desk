@@ -358,7 +358,7 @@ Workflows live in `.github/workflows/`:
 
 - **`build.yml`** — runs on pushes to `main`, pull requests and manual dispatch.
   - `checks`: style and documentation checks on Ubuntu.
-  - `test`: matrix on `ubuntu-latest`, `windows-latest`, `macos-latest` (arm64)
+  - `test`: matrix on `ubuntu-latest`, `windows-latest`, `macos-15` (arm64)
     and `macos-15-intel` (x64). Each runner fetches its pinned core with
     `scripts/core.sh fetch` and runs `./gradlew test`, which includes the local
     end-to-end proxy test against a real Hysteria 2 server.

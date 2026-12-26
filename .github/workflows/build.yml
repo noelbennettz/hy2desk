@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ ubuntu-latest, windows-latest, macos-latest, macos-15-intel ]
+        os: [ ubuntu-latest, windows-latest, macos-15, macos-15-intel ]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -51,7 +51,7 @@ jobs:
           - os: ubuntu-latest
             task: packageDeb
             artifact: hy2desk-linux-x64
-          - os: macos-latest
+          - os: macos-15
             task: packageDmg
             artifact: hy2desk-macos-arm64
             arch: arm64
