@@ -72,7 +72,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           find desktopApp/build/compose/binaries -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) -print -exec cp {} dist/ \;
-          VER="$(sed -n 's/.*packageVersion = "\(.*\)"/\1/p' desktopApp/build.gradle.kts | head -1)"
+          VER="$(sed -n 's/^val appVersion = "\(.*\)"/\1/p' desktopApp/build.gradle.kts | head -1)"
           for f in dist/*.dmg; do
             [ -f "$f" ] || continue
             mv "$f" "dist/hy2desk-${VER}-${{ matrix.arch }}.dmg"

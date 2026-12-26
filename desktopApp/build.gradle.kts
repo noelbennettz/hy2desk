@@ -1,5 +1,12 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
+// Marketing/app version shown in the UI and used for Windows/Linux packages.
+val appVersion = "0.1.0"
+// jpackage on macOS rejects a leading zero in --app-version ("0.1.0"), so the
+// app bundle and DMG use 1.0.0 for this first release.
+val macPackageVersion = "1.0.0"
+val isMacBuild = System.getProperty("os.name").lowercase().contains("mac")
+
 plugins {
     kotlin("jvm")
     kotlin("plugin.compose")
@@ -35,7 +42,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "hy2desk"
-            packageVersion = "0.1.0"
+            packageVersion = if (isMacBuild) macPackageVersion else appVersion
             description = "A simple Hysteria 2 desktop client: HTTP and SOCKS5 proxy only."
             vendor = "hy2desk contributors"
             copyright = "Copyright (C) 2026 the hy2desk contributors. AGPL-3.0."
@@ -56,6 +63,24 @@ compose.desktop {
                 bundleID = "us.leaf3stones.hy2desk"
                 dockName = "hy2desk"
                 packageName = "hy2desk"
+                minimumSystemVersion = "12.0"
+                appCategory = "public.app-category.utilities"
+                infoPlist {
+                    extraKeysRawXml = """
+                        <key>CFBundleURLTypes</key>
+                        <array>
+                          <dict>
+                            <key>CFBundleURLName</key>
+                            <string>us.leaf3stones.hy2desk</string>
+                            <key>CFBundleURLSchemes</key>
+                            <array>
+                              <string>hysteria2</string>
+                              <string>hy2</string>
+                            </array>
+                          </dict>
+                        </array>
+                    """.trimIndent()
+                }
             }
         }
     }
