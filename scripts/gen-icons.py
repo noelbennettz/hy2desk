@@ -78,32 +78,38 @@ def app_icon(size=1024):
 
 
 def tray_icon(state):
-    """64x64 tray glyph: the H mark plus a status dot (off / on / busy)."""
+    """64x64 opaque status-bar glyph.
+
+    The tray image is deliberately opaque: on Linux the AWT tray path renders
+    transparent PNG pixels as white, which turns a transparent glyph into a
+    white square with the icon lost inside. A dark rounded tile with the H mark
+    and a status dot reads the same on dark and light panels.
+    """
     size = 64
-    img = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
-    # Add a dark halo behind the mark so it stays legible on light panels too.
-    halo = Image.new("RGBA", (size * SS, size * SS), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(halo)
-    for dx, dy in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, -1), (-1, 1), (1, 1)]:
-        for poly in (BAR1, BAR2, ACC):
-            hd.polygon(
-                [tuple(v * SS + dx * SS for v in map_pt(x, y, size, 0.05, 0.88)) for x, y in poly],
-                fill=(13, 18, 22, 170),
-            )
-    img.alpha_composite(halo.resize((size, size), Image.LANCZOS))
+    ss = size * SS
+    img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    # Full-bleed dark plate: no alpha, so no compositor can turn it white.
+    top = (66, 72, 82) if state != "off" else (56, 62, 70)
+    bottom = (36, 40, 47) if state != "off" else (32, 36, 42)
+    for y in range(ss):
+        t = y / (ss - 1)
+        c = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
+        d.line([(0, y), (ss, y)], fill=c)
     if state == "off":
-        bars, accent, dot = (158, 170, 183, 255), (112, 124, 138, 255), (107, 124, 141, 255)
+        bars, accent, dot = (170, 182, 194, 255), (128, 140, 154, 255), (140, 156, 172, 255)
     elif state == "on":
         bars, accent, dot = (242, 242, 242, 255), (255, 188, 0, 255), (125, 223, 176, 255)
     else:
         bars, accent, dot = (242, 242, 242, 255), (255, 188, 0, 255), (243, 181, 98, 255)
-    mark = draw_mark(size, bars, accent, inset=0.05, cover=0.88)
-    img.alpha_composite(mark)
-    d = ImageDraw.Draw(img)
-    cx, cy, r = size - 12, size - 12, 7
-    d.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(13, 18, 22, 255))
-    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=dot)
-    return img.resize((size, size), Image.LANCZOS)
+    mark = draw_mark(size, bars, accent, inset=0.09, cover=0.78)
+    img.alpha_composite(mark.resize((ss, ss), Image.LANCZOS))
+    small = img.resize((size, size), Image.LANCZOS).convert("RGBA")
+    sd = ImageDraw.Draw(small)
+    cx, cy, r = size - 12, size - 12, 6
+    sd.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(20, 25, 31, 255))
+    sd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=dot)
+    return small
 
 
 def write_icns(path, icon):
