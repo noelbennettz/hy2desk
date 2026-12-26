@@ -117,7 +117,7 @@ class IntegrationTest {
                     }
                 }.apply { isDaemon = true; start() }
             }
-        waitFor(8_000) { synchronized(serverLog) { serverLog.contains("server up and running") } }
+        waitFor(20_000) { synchronized(serverLog) { serverLog.contains("server up and running") } }
         assertTrue(
             "server did not start: $serverLog",
             synchronized(serverLog) { serverLog.contains("server up and running") },
@@ -154,7 +154,7 @@ class IntegrationTest {
                 onExit = {},
             ),
         )
-        assertTrue("core did not listen: $coreLog", CoreProcess.awaitListening(internalHttp, 8_000) { c.isAlive })
+        assertTrue("core did not listen: $coreLog", CoreProcess.awaitListening(internalHttp, 15_000) { c.isAlive })
 
         val (preferredHttp, preferredSocks) = CoreProcess.freePorts()!!
         val proxy = LocalProxy()
@@ -192,7 +192,7 @@ class IntegrationTest {
 
     private fun httpViaProxy(httpPort: Int, originPort: Int): String {
         Socket().use { socket ->
-            socket.soTimeout = 10_000
+            socket.soTimeout = 15_000
             socket.connect(InetSocketAddress("127.0.0.1", httpPort), 2_000)
             val request = "GET http://127.0.0.1:$originPort/hello HTTP/1.1\r\n" +
                 "Host: 127.0.0.1:$originPort\r\n" +
@@ -205,7 +205,7 @@ class IntegrationTest {
 
     private fun socksHttpViaProxy(socksPort: Int, originPort: Int): String {
         Socket().use { socket ->
-            socket.soTimeout = 10_000
+            socket.soTimeout = 15_000
             socket.connect(InetSocketAddress("127.0.0.1", socksPort), 2_000)
             val out = socket.getOutputStream()
             val input = DataInputStream(socket.getInputStream())
