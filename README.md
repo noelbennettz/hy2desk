@@ -1,19 +1,19 @@
-# hy2desk (alpha)
+# Hy2desk (alpha)
 
-**Status: alpha.** hy2desk is under active development ahead of its first release (v0.1.0). Expect rough edges, changing details and bugs; please report what you find.
+**Status: alpha.** Hy2desk is under active development ahead of its first release (v0.1.0). Expect rough edges, changing details and bugs; please report what you find.
 
-A simple Hysteria 2 client for Windows, macOS and Linux: paste a `hysteria2://` link, press the power button, browse.
+Hy2desk is a simple Hysteria 2 client for Windows, macOS and Linux: paste a `hysteria2://` link, press the power button, browse.
 
 <p>
-  <img src="screenshots/home.png" width="300" alt="hy2desk connected home screen: Connected status card naming the profile Home, profile list with Home marked In use, power and add buttons">
-  <img src="screenshots/settings.png" width="300" alt="hy2desk settings screen: Display switches for server address, live traffic and launch latency test, theme, language and system proxy section">
+  <img src="screenshots/home.png" width="300" alt="Hy2desk connected home screen: Connected status card naming the profile Home, profile list with Home marked In use, power and add buttons">
+  <img src="screenshots/settings.png" width="300" alt="Hy2desk settings screen: Display switches for server address, live traffic and launch latency test, theme, language and system proxy section">
 </p>
 
-hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2droid). It keeps the same quiet, one-protocol, one-button idea and leaves out everything else:
+Hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2droid). It keeps the same quiet, one-protocol, one-button idea and leaves out everything else:
 
 - **One protocol**: Hysteria 2 only. A profile is just the fields of a share link.
 - **One action**: connect or disconnect. There are no rules, subscriptions, routing tables or config files to edit.
-- **Quiet by default**: server address, live traffic and automatic latency tests are off until you switch them on in Settings.
+- **Compact mode by default**: server address, live traffic and automatic latency tests are hidden until you switch them on under Settings → Display.
 - **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected.
 - **No account, no telemetry, no ads.** AGPL-3.0.
 

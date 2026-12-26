@@ -31,7 +31,7 @@ object SelfTest {
             if (!condition) ok = false
         }
 
-        println("hy2desk ${AppInfo.VERSION} self-test (${AppPaths.os}/${AppPaths.corePlatform})")
+        println("Hy2desk ${AppInfo.VERSION} self-test (${AppPaths.os}/${AppPaths.corePlatform})")
         val hasCore = AppPaths.coreResourceAvailable()
         check("core resource ${AppPaths.coreBinaryName}", hasCore)
         if (hasCore) {

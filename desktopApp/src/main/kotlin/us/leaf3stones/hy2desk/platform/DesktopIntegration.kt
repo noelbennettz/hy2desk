@@ -83,7 +83,7 @@ object Autostart {
                             """
                             [Desktop Entry]
                             Type=Application
-                            Name=hy2desk
+                            Name=Hy2desk
                             Comment=A simple Hysteria 2 client
                             Exec="${exe.replace("\"", "\\\"")}"
                             Terminal=false
@@ -146,7 +146,7 @@ object DeepLink {
                         """
                         [Desktop Entry]
                         Type=Application
-                        Name=hy2desk
+                        Name=Hy2desk
                         Comment=A simple Hysteria 2 client
                         Exec="${exe.replace("\"", "\\\"")}" %u
                         Icon=$iconPath

@@ -160,17 +160,6 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        if (settings.showAddress && activeProfile != null) {
-                            Spacer(Modifier.height(12.dp))
-                            HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                activeProfile.authority,
-                                color = colors.onSurfaceVariant,
-                                fontSize = 12.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                            )
-                        }
                         if (settings.liveTraffic) {
                             Spacer(Modifier.height(12.dp))
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))

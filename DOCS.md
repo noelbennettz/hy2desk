@@ -1,6 +1,6 @@
-# hy2desk documentation
+# Hy2desk documentation
 
-hy2desk is a Hysteria 2 desktop client for Windows, macOS and Linux. It is
+Hy2desk is a Hysteria 2 desktop client for Windows, macOS and Linux. It is
 deliberately small: one protocol, one share link per profile, one power button,
 and local HTTP and SOCKS5 proxies instead of a TUN device. This file covers
 everything the README leaves out. A release keeps the documentation it shipped
@@ -47,10 +47,14 @@ Links that ask for something the app cannot honour — another obfuscation type,
 dropped. QR scanning is not in V1: desktop camera capture brings extra
 cross-platform problems and is left out until there is a good solution.
 
-**Quiet by default.** The home screen shows the connection state, the active
-profile name, the profile list and the power / add buttons. The server address,
-live traffic and latency numbers are hidden until you turn on the matching
-switch under Settings → Display. Nothing else moves or pops up on its own.
+**Compact mode by default.** The home screen shows the connection state, the
+active profile name, the profile list and the power / add buttons. Server
+address, live traffic and latency numbers are hidden until you turn on the
+matching switch under Settings → Display. When *Show server address* is on, the
+address appears under the profile name in the profile list, not on the connected
+status card. Nothing else moves or pops up on its own. The power button is dim
+while idle and lights up in the accent colour while connecting or connected,
+matching Hy2droid.
 
 **Connection.** Pressing the power button starts the bundled Hysteria core with
 a generated YAML (`lazy: true`, same layout as Hy2droid), waits for its local
@@ -115,15 +119,16 @@ set manually.
 
 **Tray, window and desktop integration.**
 
-- A tray icon shows three states: off, connected (green dot) and connecting /
-  error (amber dot). The menu has the status line, Connect / Disconnect, Switch
-  profile, Open window, Settings… and Quit. Left click or double click (per
-  desktop) opens the window.
+- A tray icon shows three states: off (grey mark), connected (green dot) and
+  connecting / error (amber dot). Left click opens the main window. Right click
+  opens Hy2desk's own popup menu, styled like the rest of the app instead of the
+  system menu: a status header (`Connected · Home`), a highlighted
+  Connect / Disconnect row, a Switch profile submenu with a check mark on the
+  selected profile, Open window, Settings… and Quit.
 - Closing the window hides it to the tray (*Close window to tray*, on by
-  default). Desktops without a system tray (some Linux environments) disable
-  the option and quit on window close instead. GNOME Shell does not display
-  Java/AWT tray icons: hy2desk still hides to tray there, but launching it again
-  brings the window back (and *Close window to tray* can be turned off).
+  default). Where the desktop does not show a tray icon (a GNOME session without
+  the AppIndicator extension, for example) launching the app again brings the
+  hidden window back, and *Close window to tray* can be turned off in Settings.
 - Only one instance runs. A second launch hands its `hysteria2://` argument to
   the first instance through `pending-link.txt` and exits; opening a link while
   the window is hidden brings it back with the Add a server dialog prefilled.
@@ -156,11 +161,11 @@ app log is rotated at 2 MB.
 
 ## Settings
 
-Everything noisy is off by default, matching Hy2droid.
+Compact mode is the default, matching Hy2droid: every detail switch starts off.
 
 | Group | Setting | Default | Meaning |
 | --- | --- | --- | --- |
-| Display | Show server address | Off | Show host and port on the status card and profile rows |
+| Display | Show server address | Off | Show host and port under the profile name in the profile list |
 | Display | Live traffic | Off | Show upload / download speed on the status card (from the counting relay) |
 | Display | Test latency on launch | Off | Measure profiles without a result when the app opens and sort fastest first |
 | Display | Theme | Follow system | Follow system / Light / Dark |
@@ -478,11 +483,10 @@ a hand-edited profile, or a missing binary are the common causes.
 the actual address in Settings (and uses it for the system proxy). Nothing needs
 to be configured.
 
-**No tray icon on Linux.** GNOME Shell does not display Java/AWT tray icons
-(StatusNotifierItem support in the AppIndicator extension covers native
-StatusNotifierItem apps, not AWT's tray). The tray still works on Windows, macOS
-and Linux desktops that embed AWT tray icons. On GNOME, launch hy2desk again to
-bring a hidden window back, or turn off *Close window to tray* in Settings.
+**No tray icon on Linux.** Ubuntu's GNOME shows the tray icon through its
+AppIndicator extension; a minimal GNOME/Wayland session without legacy tray
+support may not show it. The app still works: launch Hy2desk again to bring a
+hidden window back, or turn off *Close window to tray* in Settings.
 
 **Where are my profiles and settings?** In the per-user config directory listed
 in [How it works](#how-it-works): `profiles.json`, `settings.json`,
