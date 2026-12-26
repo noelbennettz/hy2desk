@@ -1,4 +1,4 @@
-# Contributing to hy2desk
+# Contributing to Hy2desk
 
 Thanks for looking. This file covers the development environment, the sign-off
 rule every commit has to follow, and what a change is expected to include. The
@@ -102,7 +102,7 @@ run names the commit that is missing it.
   or root rights. V1 is deliberately HTTP and SOCKS5 proxy only.
 - Other protocols (Hysteria 1, TUIC, VLESS, Trojan, Shadowsocks, …),
   subscriptions, rule-based routing, split tunnelling or a config-file editor.
-  hy2desk stays a one-protocol, one-link, one-button client.
+  Hy2desk stays a one-protocol, one-link, one-button client.
 - Telemetry, analytics, crash-reporting SDKs, ad SDKs, "phone home" update
   checks, or anything that sends data anywhere except the user's own server and
   the latency probe targets.

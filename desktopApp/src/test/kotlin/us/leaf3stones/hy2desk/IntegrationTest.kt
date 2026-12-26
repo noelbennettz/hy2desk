@@ -63,11 +63,11 @@ class IntegrationTest {
 
     @After
     fun tearDown() {
-        runCatching { relay?.stop() }
-        runCatching { core?.stop() }
-        runCatching { server?.destroyForcibly()?.waitFor(2, TimeUnit.SECONDS) }
-        runCatching { origin?.stop(0) }
-        tempDirs.forEach { dir -> runCatching { dir.toFile().deleteRecursively() } }
+        quiet { relay?.stop() }
+        quiet { core?.stop() }
+        quiet { server?.destroyForcibly()?.waitFor(2, TimeUnit.SECONDS) }
+        quiet { origin?.stop(0) }
+        tempDirs.forEach { dir -> quiet { dir.toFile().deleteRecursively() } }
     }
 
     @Test

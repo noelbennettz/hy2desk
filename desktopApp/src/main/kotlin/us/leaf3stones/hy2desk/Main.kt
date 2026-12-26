@@ -47,6 +47,7 @@ private fun eventPoint(event: MouseEvent): Point = try {
     MouseInfo.getPointerInfo()?.location ?: Point(0, 0)
 }
 
+@Suppress("DEPRECATION")
 fun main(args: Array<String>) {
     if (args.contains("--version")) {
         println("Hy2desk ${AppInfo.VERSION}")
@@ -175,7 +176,7 @@ fun main(args: Array<String>) {
 
         DisposableEffect(trayIcon) {
             onDispose {
-                trayIcon?.let { icon -> runCatching { SystemTray.getSystemTray().remove(icon) } }
+                trayIcon?.let { icon -> quiet { SystemTray.getSystemTray().remove(icon) } }
             }
         }
 

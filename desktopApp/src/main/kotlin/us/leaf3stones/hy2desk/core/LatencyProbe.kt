@@ -5,9 +5,9 @@ import kotlinx.coroutines.withContext
 import us.leaf3stones.hy2desk.AppPaths
 import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
 import us.leaf3stones.hy2desk.data.Profile
+import us.leaf3stones.hy2desk.quiet
 import java.io.File
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.nio.file.Files
@@ -70,7 +70,7 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
         try {
             Files.newDirectoryStream(AppPaths.sessionDir, "latency-*.yaml").use { stream ->
                 stream.forEach {
-                    if (it.toAbsolutePath().toString() !in activeConfigs) runCatching { Files.deleteIfExists(it) }
+                    if (it.toAbsolutePath().toString() !in activeConfigs) quiet { Files.deleteIfExists(it) }
                 }
             }
         } catch (_: Exception) {
@@ -161,15 +161,5 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
             "http://www.gstatic.com/generate_204",
             "http://cp.cloudflare.com/generate_204",
         )
-
-        /** Unused helper kept for symmetry with Hy2droid's probe. */
-        @Suppress("unused")
-        private fun freePorts(): Pair<Int, Int>? = try {
-            ServerSocket(0).use { first ->
-                ServerSocket(0).use { second -> first.localPort to second.localPort }
-            }
-        } catch (_: Exception) {
-            null
-        }
     }
 }

@@ -9,6 +9,7 @@ import javax.swing.event.PopupMenuListener
 import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.i18n.Translator
+import us.leaf3stones.hy2desk.quiet
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
@@ -50,7 +51,6 @@ object SwingTrayMenu {
         val bg: Color,
         val border: Color,
         val fg: Color,
-        val muted: Color,
         val hover: Color,
         val hiBg: Color,
         val hiFg: Color,
@@ -64,7 +64,6 @@ object SwingTrayMenu {
                     bg = Color(0xFF, 0xFF, 0xFF),
                     border = Color(0xD3, 0xDC, 0xE4),
                     fg = Color(0x17, 0x21, 0x2B),
-                    muted = Color(0x5A, 0x6A, 0x79),
                     hover = Color(0xEE, 0xF3, 0xF8),
                     hiBg = Color(0xD5, 0xE2, 0xF1),
                     hiFg = Color(0x1B, 0x2A, 0x38),
@@ -77,7 +76,6 @@ object SwingTrayMenu {
                     bg = Color(0x1F, 0x28, 0x33),
                     border = Color(0x3A, 0x4A, 0x5A),
                     fg = Color(0xDD, 0xE6, 0xEF),
-                    muted = Color(0x93, 0xA4, 0xB3),
                     hover = Color(0x2C, 0x39, 0x46),
                     hiBg = Color(0x4D, 0x6F, 0x8E),
                     hiFg = Color(0xEA, 0xF2, 0xFB),
@@ -255,7 +253,7 @@ object SwingTrayMenu {
     }
 
     private fun showPopup(elements: List<Element>, p: Palette, origin: Point) {
-        current?.let { old -> runCatching { old.isVisible = false } }
+        current?.let { old -> quiet { old.isVisible = false } }
         val owner = ownerWindow ?: JWindow().also { window ->
             window.background = Color(0, 0, 0, 0)
             window.isAlwaysOnTop = true
@@ -264,7 +262,7 @@ object SwingTrayMenu {
         }
         val popup = RoundedPopupMenu()
         val canvas = MenuCanvas(elements, p) { action ->
-            current?.let { runCatching { it.isVisible = false } }
+            current?.let { old -> quiet { old.isVisible = false } }
             action?.invoke()
         }
         popup.add(canvas, BorderLayout.CENTER)

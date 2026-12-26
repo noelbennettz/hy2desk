@@ -98,9 +98,7 @@ class CoreProcess(private val binary: Path) {
                 ProcessHandle.allProcesses().forEach { handle ->
                     if (handle.pid() == self) return@forEach
                     val cmd = handle.info().commandLine().orElse("")
-                    val cmdLower = cmd.lowercase()
-                    val looksLikeCore = cmdLower.contains("hysteria") &&
-                        (cmd.contains(marker) || cmdLower.contains("session.yaml"))
+                    val looksLikeCore = cmd.lowercase().contains("hysteria") && cmd.contains(marker)
                     if (looksLikeCore && handle.isAlive) {
                         handle.destroy()
                         killed++
@@ -129,13 +127,6 @@ class CoreProcess(private val binary: Path) {
                 }
             }
             return false
-        }
-
-        /** A free loopback TCP port, found by binding and releasing it. */
-        fun freePort(): Int? = try {
-            ServerSocket(0).use { it.localPort }
-        } catch (_: IOException) {
-            null
         }
 
         /** A pair of distinct free loopback ports. */

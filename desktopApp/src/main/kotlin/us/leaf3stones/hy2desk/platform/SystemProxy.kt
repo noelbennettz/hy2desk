@@ -5,7 +5,6 @@ import com.sun.jna.Native
 import com.sun.jna.Pointer
 import us.leaf3stones.hy2desk.AppPaths
 import java.io.File
-import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
@@ -248,6 +247,7 @@ object SystemProxy {
             Triple("org.gnome.system.proxy", "mode", "mode"),
             Triple("org.gnome.system.proxy.http", "host", "http_host"),
             Triple("org.gnome.system.proxy.http", "port", "http_port"),
+            Triple("org.gnome.system.proxy.http", "use-authentication", "http_auth"),
             Triple("org.gnome.system.proxy.https", "host", "https_host"),
             Triple("org.gnome.system.proxy.https", "port", "https_port"),
         )
@@ -259,8 +259,8 @@ object SystemProxy {
                 val gs = onPath("gsettings") ?: return null
                 for ((schema, key, id) in gnomeKeys) {
                     val r = exec(gs, "get", schema, key)
-                    if (r.code != 0) return null
-                    map["gnome:$id"] = r.output.trim()
+                    // Optional keys (e.g. use-authentication) differ between GNOME versions.
+                    if (r.code == 0) map["gnome:$id"] = r.output.trim()
                 }
                 return map
             }
@@ -281,6 +281,7 @@ object SystemProxy {
                 exec(gs, "set", "org.gnome.system.proxy", "mode", "'manual'")
                 exec(gs, "set", "org.gnome.system.proxy.http", "host", "'127.0.0.1'")
                 exec(gs, "set", "org.gnome.system.proxy.http", "port", port.toString())
+                exec(gs, "set", "org.gnome.system.proxy.http", "use-authentication", "false")
                 exec(gs, "set", "org.gnome.system.proxy.https", "host", "'127.0.0.1'")
                 exec(gs, "set", "org.gnome.system.proxy.https", "port", port.toString())
                 return exec(gs, "get", "org.gnome.system.proxy", "mode").output.trim() == "'manual'"

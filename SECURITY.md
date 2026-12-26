@@ -1,6 +1,6 @@
 # Security policy
 
-hy2desk is a Hysteria 2 client: it sends the traffic of proxy-aware applications
+Hy2desk is a Hysteria 2 client: it sends the traffic of proxy-aware applications
 through a server the user supplies, and it holds the passwords that open that
 server. A bug in it can expose either. This file says what is in scope, how to
 report it, and what to expect. [DOCS.md](DOCS.md#security-notes) describes how
@@ -47,7 +47,7 @@ someone is available, and fixes ship when they are ready.
   policy, and anything that could expose the proxy beyond `127.0.0.1`.
 - System proxy handling: what is snapshotted into `proxy-state.json`, whether
   apply/restore can leave the user's machine worse off, whether a crash or stale
-  snapshot is repaired on the next launch, and whether non-hy2desk settings are
+  snapshot is repaired on the next launch, and whether non-Hy2desk settings are
   preserved on Windows, macOS (per network service), GNOME and KDE.
 - Certificate policy handling, in particular whether `insecure=1` /
   *Allow insecure certificate* can be set, kept or applied in a way the user did
@@ -69,18 +69,18 @@ someone is available, and fixes ship when they are ready.
   protocol-level findings belong there, through its own security process
   (<https://github.com/apernet/hysteria/security>). Report it upstream; this
   project only picks up the fixed version.
-- **Other local processes reaching the loopback proxy.** hy2desk deliberately
+- **Other local processes reaching the loopback proxy.** Hy2desk deliberately
   runs its local HTTP and SOCKS5 listeners without a password so the system
   proxy works without a 407 prompt (see [DOCS > Security notes](DOCS.md#security-notes)).
-  Any process or user that can connect to `127.0.0.1` while hy2desk is connected
+  Any process or user that can connect to `127.0.0.1` while Hy2desk is connected
   can use the tunnel. That is a documented trade-off, not a vulnerability.
 - **Configurations the user chose on purpose.** A profile with *Allow insecure
   certificate* on accepts any certificate; a share link pasted from an untrusted
   source carries whatever it carries. None of that is a vulnerability in the app.
 - **The server side.** The Hysteria 2 server, its configuration, its TLS
   certificate and its host are not part of this project.
-- **Desktop environments hy2desk does not manage.** On Linux desktops other
-  than GNOME and KDE, hy2desk only offers the proxy address to copy; the way that
+- **Desktop environments Hy2desk does not manage.** On Linux desktops other
+  than GNOME and KDE, Hy2desk only offers the proxy address to copy; the way that
   desktop stores proxy settings is out of scope.
 - **Unsigned-binary warnings that are already documented.** Gatekeeper and
   SmartScreen warnings, and the documented right-click / open instructions in

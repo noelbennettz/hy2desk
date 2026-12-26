@@ -1,3 +1,5 @@
+# Keep the workflow actions pinned to a commit SHA (see `.github/workflows/*.yml`)
+# and let Dependabot propose the bump together with the `# vN` comment.
 version: 2
 updates:
   - package-ecosystem: github-actions

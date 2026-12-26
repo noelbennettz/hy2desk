@@ -46,11 +46,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.leaf3stones.hy2desk.AppInfo
 import us.leaf3stones.hy2desk.AppViewModel
-import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.i18n.LocalStrings
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.platform.Autostart
+import us.leaf3stones.hy2desk.quiet
 import java.util.UUID
 
 @Composable
@@ -347,6 +347,7 @@ fun SettingsScreen(
     }
 }
 
+@Suppress("DEPRECATION")
 @Composable
 private fun EditField(
     label: String,
@@ -527,7 +528,7 @@ fun DiagnosticsScreen(vm: AppViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun AboutScreen(vm: AppViewModel, onBack: () -> Unit, onLicenses: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit) {
     val s = LocalStrings.current
     val colors = MaterialTheme.colorScheme
     val uriHandler = LocalUriHandler.current
@@ -547,7 +548,7 @@ fun AboutScreen(vm: AppViewModel, onBack: () -> Unit, onLicenses: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Group {
                 NavRow(s["about_source"], AppInfo.SOURCE_URL, onClick = {
-                    runCatching { uriHandler.openUri(AppInfo.SOURCE_URL) }
+                    quiet { uriHandler.openUri(AppInfo.SOURCE_URL) }
                 })
                 RowDivider()
                 NavRow(s["about_third_party"], null, onClick = onLicenses)

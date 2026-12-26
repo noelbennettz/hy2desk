@@ -1,5 +1,9 @@
 # Hy2desk (alpha)
 
+[![Release](https://img.shields.io/github/v/release/noelbennettz/hy2desk?label=release&logo=github)](https://github.com/noelbennettz/hy2desk/releases)
+[![License](https://img.shields.io/github/license/noelbennettz/hy2desk?label=license&logo=gnu)](https://github.com/noelbennettz/hy2desk/blob/main/LICENSE)
+[![Hysteria core](https://img.shields.io/badge/Hysteria%20core-2.14.1-blue?logo=go&logoColor=white)](core/core.properties)
+
 **Status: alpha.** Hy2desk is under active development ahead of its first release (v0.1.0). Expect rough edges, changing details and bugs; please report what you find.
 
 Hy2desk is a simple Hysteria 2 client for Windows, macOS and Linux: paste a `hysteria2://` link, press the power button, browse.
@@ -14,7 +18,7 @@ Hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2
 - **One protocol**: Hysteria 2 only. A profile is just the fields of a share link.
 - **One action**: connect or disconnect. There are no rules, subscriptions, routing tables or config files to edit.
 - **Compact mode by default**: server address, live traffic and automatic latency tests are hidden until you switch them on under Settings → Display.
-- **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected.
+- **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. Hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected.
 - **No account, no telemetry, no ads.** AGPL-3.0.
 
 ## Requirements
@@ -26,14 +30,14 @@ Hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2
 ## How it works
 
 ```
-browser / app ──▶ 127.0.0.1:8080 (HTTP) or :1080 (SOCKS5)   hy2desk counting relay
+browser / app ──▶ 127.0.0.1:8080 (HTTP) or :1080 (SOCKS5)   Hy2desk counting relay
              ──▶ 127.0.0.1:<internal> (Hysteria core listeners)
              ──▶ Hysteria 2 over QUIC ──▶ your server
 ```
 
-- hy2desk writes a session YAML (same builder as Hy2droid), starts `hysteria -c …` with `lazy: true`, and waits until the local listeners are up. The real QUIC handshake happens on the first request, so "Connected" means "the core is ready".
+- Hy2desk writes a session YAML (same builder as Hy2droid), starts `hysteria -c …` with `lazy: true`, and waits until the local listeners are up. The real QUIC handshake happens on the first request, so "Connected" means "the core is ready".
 - The counting relay forwards raw TCP to the core's internal HTTP/SOCKS5 ports and counts bytes for the optional live-traffic display. Core output is classified into plain-language hints (wrong password, TLS failure, blocked UDP, …), with the raw log available under Diagnostics.
-- On connect hy2desk snapshots the current system proxy settings into `proxy-state.json`, applies the HTTP proxy, and restores the snapshot on disconnect, core exit, app quit, or the next launch if the previous run was killed. Desktop support:
+- On connect Hy2desk snapshots the current system proxy settings into `proxy-state.json`, applies the HTTP proxy, and restores the snapshot on disconnect, core exit, app quit, or the next launch if the previous run was killed. Desktop support:
   - **Windows**: `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` plus the WinINET settings-changed broadcast.
   - **macOS**: `/usr/sbin/networksetup` for every enabled network service.
   - **Linux**: GNOME `gsettings` or KDE `kioslaverc`; other desktops get the address to copy and configure manually.
@@ -41,7 +45,7 @@ browser / app ──▶ 127.0.0.1:8080 (HTTP) or :1080 (SOCKS5)   hy2desk counti
 
 ### Limits worth knowing
 
-- Only apps that honour proxy settings use the tunnel (browsers, most desktop apps). hy2desk does not take over all traffic on the machine.
+- Only apps that honour proxy settings use the tunnel (browsers, most desktop apps). Hy2desk does not take over all traffic on the machine.
 - The system proxy only points at HTTP. SOCKS5 is there for apps where you set a proxy manually, and its UDP associate bypasses the counting relay (so UDP is not counted in live traffic).
 - Linux desktops without GNOME/KDE proxy control: use the copy button in Settings and configure the proxy yourself.
 - The builds are not code-signed yet. macOS Gatekeeper and Windows SmartScreen will ask you to open the app manually; see [DOCS > Installing an unsigned build](DOCS.md#installing-an-unsigned-build).
@@ -99,4 +103,4 @@ Report a vulnerability through GitHub's **Security → Report a vulnerability** 
 
 ## Licence
 
-hy2desk is free software under the GNU Affero General Public License v3.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The local proxy layer is built on the official [Hysteria 2](https://github.com/apernet/hysteria) core (MIT). The profile model and config builder were ported from [Hy2droid](https://github.com/noelbennettz/Hy2droid).
+Hy2desk is free software under the GNU Affero General Public License v3.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The local proxy layer is built on the official [Hysteria 2](https://github.com/apernet/hysteria) core (MIT). The profile model and config builder were ported from [Hy2droid](https://github.com/noelbennettz/Hy2droid).

@@ -1,0 +1,72 @@
+package us.leaf3stones.hy2desk
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import us.leaf3stones.hy2desk.data.Profile
+import us.leaf3stones.hy2desk.data.ProfileStore
+import us.leaf3stones.hy2desk.data.ProxySnapshot
+import us.leaf3stones.hy2desk.data.ProxyStateStore
+import us.leaf3stones.hy2desk.data.Settings
+import us.leaf3stones.hy2desk.data.SettingsStore
+import java.nio.file.Files
+
+class StoresTest {
+    private val dir = Files.createTempDirectory("hy2desk-stores")
+
+    @Test
+    fun `defaults are the compact quiet mode`() {
+        val settings = Settings()
+        assertFalse(settings.showAddress)
+        assertFalse(settings.liveTraffic)
+        assertFalse(settings.autoTestLatency)
+        assertTrue(settings.autoSystemProxy)
+        assertFalse(settings.autostart)
+        assertTrue(settings.closeToTray)
+        assertEquals("system", settings.theme)
+        assertEquals("system", settings.language)
+        val resolved = us.leaf3stones.hy2desk.i18n.Strings.resolve("system")
+        assertTrue(resolved in us.leaf3stones.hy2desk.i18n.Strings.LANGUAGES)
+    }
+
+    @Test
+    fun `profiles and settings survive a save and load roundtrip`() {
+        val profiles = listOf(
+            Profile(
+                id = "id-1", name = "Home", server = "2001:db8::1", port = 8443, auth = "secret",
+                sni = "example.com", obfsPassword = "obfs", insecure = true, brutal = true,
+                txMbps = 20, rxMbps = 50, fastOpen = false,
+            ),
+            Profile(id = "id-2", name = "Work", server = "work.example", port = 443, auth = "pw"),
+        )
+        val profileStore = ProfileStore(dir.resolve("profiles.json"))
+        profileStore.save(profiles)
+        assertEquals(profiles, profileStore.load())
+
+        val settings = Settings(
+            showAddress = true, liveTraffic = true, autoTestLatency = true, theme = "light",
+            language = "zh-TW", autoSystemProxy = false, autostart = true, closeToTray = false,
+            selectedProfileId = "id-2",
+        )
+        val settingsStore = SettingsStore(dir.resolve("settings.json"))
+        settingsStore.save(settings)
+        assertEquals(settings, settingsStore.load())
+    }
+
+    @Test
+    fun `missing or corrupt files load as defaults and proxy snapshots roundtrip`() {
+        assertTrue(ProfileStore(dir.resolve("none.json")).load().isEmpty())
+        Files.writeString(dir.resolve("bad.json"), "{not json")
+        assertTrue(SettingsStore(dir.resolve("bad.json")).load() == Settings())
+
+        val state = ProxyStateStore(dir.resolve("proxy-state.json"))
+        assertNull(state.load())
+        val snapshot = ProxySnapshot(platform = "linux", data = mapOf("gnome:mode" to "'manual'"))
+        state.save(snapshot)
+        assertEquals(snapshot, state.load())
+        state.clear()
+        assertNull(state.load())
+    }
+}

@@ -3,6 +3,7 @@ package us.leaf3stones.hy2desk.i18n
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Tiny resource-backed string catalog. Base strings are English. */
 object Strings {
@@ -10,16 +11,19 @@ object Strings {
     val LANGUAGES: List<String> = listOf("en", "zh-TW", "zh-CN", "fr", "es", "ar", "ru")
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val catalogs = HashMap<String, Map<String, String>>()
+    private val catalogs = ConcurrentHashMap<String, Map<String, String>>()
 
-    @Synchronized
-    private fun catalog(language: String): Map<String, String> = catalogs.getOrPut(language) {
-        val stream = Strings::class.java.getResourceAsStream("/i18n/$language.json")
-            ?: return@getOrPut emptyMap()
-        try {
-            json.decodeFromString<Map<String, String>>(stream.use { it.readBytes().decodeToString() })
-        } catch (_: Exception) {
+    /** Load each locale at most once; translators and the UI share the map. */
+    fun catalog(language: String): Map<String, String> = catalogs.computeIfAbsent(language) { lang ->
+        val stream = Strings::class.java.getResourceAsStream("/i18n/$lang.json")
+        if (stream == null) {
             emptyMap()
+        } else {
+            try {
+                json.decodeFromString<Map<String, String>>(stream.use { it.readBytes().decodeToString() })
+            } catch (_: Exception) {
+                emptyMap()
+            }
         }
     }
 
@@ -62,15 +66,7 @@ object Strings {
 }
 
 class Translator(val language: String) {
-    private val map: Map<String, String> = run {
-        val stream = Strings::class.java.getResourceAsStream("/i18n/$language.json")
-        if (stream == null) emptyMap() else try {
-            Json { ignoreUnknownKeys = true }
-                .decodeFromString<Map<String, String>>(stream.use { it.readBytes().decodeToString() })
-        } catch (_: Exception) {
-            emptyMap()
-        }
-    }
+    private val map: Map<String, String> = Strings.catalog(language)
     private val fallback: Map<String, String> = Strings.english
 
     operator fun get(key: String): String = map[key] ?: fallback[key] ?: key

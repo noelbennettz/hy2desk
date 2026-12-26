@@ -100,7 +100,6 @@ fun App(vm: AppViewModel) {
                     is Screen.Edit -> EditScreen(vm, current.profileId, onDone = { screen = Screen.Home })
                     Screen.Diagnostics -> DiagnosticsScreen(vm, onBack = { screen = Screen.Settings })
                     Screen.About -> AboutScreen(
-                        vm = vm,
                         onBack = { screen = Screen.Settings },
                         onLicenses = { screen = Screen.Licenses },
                     )

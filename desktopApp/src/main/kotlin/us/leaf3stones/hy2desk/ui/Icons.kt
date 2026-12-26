@@ -75,20 +75,8 @@ object HyIcons {
     val Copy: ImageVector by lazy {
         stroke("Copy", "M9 9h10v11H9z", "M5 15V4h10")
     }
-    val Delete: ImageVector by lazy {
-        stroke("Delete", "M4 7h16", "M9 7V4h6v3", "M6 7l1 13h10l1-13")
-    }
-    val Edit: ImageVector by lazy {
-        stroke("Edit", "M4 20h4L20 8l-4-4L4 16v4z", "M14 6l4 4")
-    }
-    val Share: ImageVector by lazy {
-        stroke("Share", "M12 16V4", "M7 9l5-5 5 5", "M5 20h14")
-    }
     val Warning: ImageVector by lazy {
         stroke("Warning", "M12 4l9 16H3z", "M12 10v4", "M12 17.2v.4")
-    }
-    val Close: ImageVector by lazy {
-        stroke("Close", "M6 6l12 12", "M18 6L6 18")
     }
     val ChevronRight: ImageVector by lazy {
         stroke("ChevronRight", "M9 6l6 6-6 6")

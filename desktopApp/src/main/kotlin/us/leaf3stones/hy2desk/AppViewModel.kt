@@ -25,9 +25,7 @@ import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
 import us.leaf3stones.hy2desk.data.HysteriaUri
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.data.ProfileMerge
-import us.leaf3stones.hy2desk.data.ProfileOrdering
 import us.leaf3stones.hy2desk.data.ProfileStore
-import us.leaf3stones.hy2desk.data.ProxyStateStore
 import us.leaf3stones.hy2desk.data.Redact
 import us.leaf3stones.hy2desk.data.Settings
 import us.leaf3stones.hy2desk.data.SettingsStore
@@ -213,12 +211,6 @@ class AppViewModel(
         }
     }
 
-    fun orderedProfiles(): List<Profile> {
-        val profiles = _profiles.value
-        val latency = _latency.value
-        return if (_settings.value.autoTestLatency) ProfileOrdering.byLatency(profiles, latency) else profiles
-    }
-
     // ---- profiles ------------------------------------------------------
 
     fun selectProfile(id: String) {
@@ -292,7 +284,16 @@ class AppViewModel(
     // ---- settings ------------------------------------------------------
 
     fun setShowAddress(enabled: Boolean) = persistSettings(_settings.value.copy(showAddress = enabled))
-    fun setLiveTraffic(enabled: Boolean) = persistSettings(_settings.value.copy(liveTraffic = enabled))
+
+    fun setLiveTraffic(enabled: Boolean) {
+        persistSettings(_settings.value.copy(liveTraffic = enabled))
+        if (!enabled) {
+            tickerJob?.cancel()
+            tickerJob = null
+        } else if (_tunnelState.value is TunnelState.Connected) {
+            startTicker()
+        }
+    }
     fun setCloseToTray(enabled: Boolean) = persistSettings(_settings.value.copy(closeToTray = enabled))
     fun setTheme(theme: String) = persistSettings(_settings.value.copy(theme = theme))
     fun setLanguage(language: String) = persistSettings(_settings.value.copy(language = language))
@@ -446,13 +447,19 @@ class AppViewModel(
             fail(t.t("error_proxy_ports"), gen)
             return
         }
+        if (gen != sessionGen) {
+            // A disconnect raced the relay startup: clean up what was just started.
+            relay.stop()
+            core.stop()
+            deleteSessionConfig()
+            return
+        }
         _ports.value = Ports(http = relay.httpPort, socks = relay.socksPort)
         _stats.value = TrafficStats()
         _activeProfileId.value = profile.id
         _proxyApplied.value = false
-        if (gen != sessionGen) return
         _tunnelState.value = TunnelState.Connected
-        startTicker()
+        if (_settings.value.liveTraffic) startTicker()
         if (_settings.value.autoSystemProxy) applySystemProxyForCurrentSession()
     }
 
@@ -578,20 +585,21 @@ class AppViewModel(
         } catch (_: Exception) {
         }
         deleteSessionConfig()
+        _ports.value = Ports()
         _activeProfileId.value = null
         _problem.value = null
         _systemProxyNotice.value = null
     }
 
     private fun deleteSessionConfig() {
-        sessionConfig?.let { runCatching { Files.deleteIfExists(it) } }
+        sessionConfig?.let { file -> quiet { Files.deleteIfExists(file) } }
         sessionConfig = null
     }
 
     private fun cleanStaleSessionFiles() {
         try {
             Files.newDirectoryStream(AppPaths.sessionDir, "*.yaml").use { stream ->
-                stream.forEach { runCatching { Files.deleteIfExists(it) } }
+                stream.forEach { file -> quiet { Files.deleteIfExists(file) } }
             }
         } catch (_: Exception) {
         }

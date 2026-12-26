@@ -1,5 +1,6 @@
 package us.leaf3stones.hy2desk.proxy
 
+import us.leaf3stones.hy2desk.quiet
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -59,10 +60,10 @@ class LocalProxy {
         val s = try {
             bindPreferred(preferredSocks)
         } catch (_: Exception) {
-            runCatching { h.close() }
+            quiet { h.close() }
             return false
         } ?: run {
-            runCatching { h.close() }
+            quiet { h.close() }
             return false
         }
         pool = newPool()
@@ -113,7 +114,7 @@ class LocalProxy {
                         // A dead client or core connection just ends this one relay.
                     } finally {
                         clients -= client
-                        runCatching { client.close() }
+                        quiet { client.close() }
                     }
                 }
             }
@@ -136,19 +137,19 @@ class LocalProxy {
                     up.get()
                 } catch (_: Exception) {
                 }
-                runCatching { client.close() }
-                runCatching { upstream.close() }
+                quiet { client.close() }
+                quiet { upstream.close() }
             }
             try {
                 down.get()
             } catch (_: Exception) {
             } finally {
-                runCatching { client.close() }
-                runCatching { upstream.close() }
+                quiet { client.close() }
+                quiet { upstream.close() }
             }
         } finally {
             clients -= upstream
-            runCatching { upstream.close() }
+            quiet { upstream.close() }
         }
     }
 
@@ -170,12 +171,12 @@ class LocalProxy {
     fun totals(): Pair<Long, Long> = tx.get() to rx.get()
 
     fun stop() {
-        httpServer?.let { runCatching { it.close() } }
-        socksServer?.let { runCatching { it.close() } }
+        httpServer?.let { server -> quiet { server.close() } }
+        socksServer?.let { server -> quiet { server.close() } }
         httpServer = null
         socksServer = null
         synchronized(clients) {
-            clients.forEach { runCatching { it.close() } }
+            clients.forEach { socket -> quiet { socket.close() } }
             clients.clear()
         }
         pool.shutdownNow()

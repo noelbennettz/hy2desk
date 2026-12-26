@@ -160,4 +160,15 @@ class HysteriaConfigBuilderTest {
             HysteriaConfigBuilder.quote("a\u0001b\u0085c\u2028d"),
         )
     }
+
+    @Test
+    fun `omits listener credentials when proxyAuth is null`() {
+        val profile = Profile(id = "1", name = "Home", server = "example.com", port = 443, auth = "secret")
+        val yaml = HysteriaConfigBuilder.build(profile, proxyAuth = null, socksPort = 1080, httpPort = 8080)
+        assertFalse(yaml.contains("username:"))
+        assertFalse(yaml.contains("password:"))
+        assertTrue(yaml.contains("listen: 127.0.0.1:1080"))
+        assertTrue(yaml.contains("listen: 127.0.0.1:8080"))
+        assertTrue(yaml.contains("lazy: true"))
+    }
 }
