@@ -1,0 +1,83 @@
+name: release
+
+on:
+  push:
+    tags: [ 'v*' ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            task: packageMsi
+          - os: ubuntu-latest
+            task: packageDeb
+          - os: macos-latest
+            task: packageDmg
+            arch: arm64
+          - os: macos-15-intel
+            task: packageDmg
+            arch: x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y fakeroot
+      - name: Fetch and verify the Hysteria core
+        shell: bash
+        run: bash scripts/core.sh fetch
+      - name: Build package
+        shell: bash
+        run: ./gradlew :desktopApp:${{ matrix.task }} --console=plain
+      - name: Collect artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find desktopApp/build/compose/binaries -type f \( -name '*.msi' -o -name '*.dmg' -o -name '*.deb' \) -exec cp {} dist/ \;
+          VER="$(sed -n 's/.*packageVersion = "\(.*\)"/\1/p' desktopApp/build.gradle.kts | head -1)"
+          for f in dist/*.dmg; do
+            [ -f "$f" ] || continue
+            mv "$f" "dist/hy2desk-${VER}-${{ matrix.arch }}.dmg"
+          done
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.os }}
+          path: dist/
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and build info
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          {
+            echo "tag=${GITHUB_REF_NAME}"
+            echo "commit=${GITHUB_SHA}"
+            echo "core=$(sed -n 's/^HYSTERIA_VERSION=//p' ../core/core.properties 2>/dev/null || true)"
+          } > BUILD-INFO.txt
+          ls -la
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/* --repo "${GITHUB_REPOSITORY}" \
+            --title "hy2desk ${GITHUB_REF_NAME}" --generate-notes

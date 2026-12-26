@@ -1,0 +1,395 @@
+package us.leaf3stones.hy2desk.platform
+
+import com.sun.jna.Library
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import us.leaf3stones.hy2desk.AppPaths
+import java.util.concurrent.TimeUnit
+
+/**
+ * Per-platform system proxy capture / apply / restore.
+ *
+ * `capture()` returns an opaque string map that `restore()` can feed back later
+ * (also after a restart, because it is stored in proxy-state.json). `apply()`
+ * merges with the previous values where the platform needs it (Windows bypass
+ * list, macOS per-service settings).
+ */
+object SystemProxy {
+    val supported: Boolean get() = impl.supported
+    val platform: String get() = impl.name
+
+    fun capture(): Map<String, String>? = impl.capture()
+    fun apply(port: Int, previous: Map<String, String>?): Boolean = impl.apply(port, previous)
+    fun restore(data: Map<String, String>): Boolean = impl.restore(data)
+
+    private val impl: Impl by lazy {
+        when (AppPaths.os) {
+            "windows" -> WindowsProxy
+            "macos" -> MacProxy
+            else -> LinuxProxy
+        }
+    }
+
+    interface Impl {
+        val name: String
+        val supported: Boolean
+        fun capture(): Map<String, String>?
+        fun apply(port: Int, previous: Map<String, String>?): Boolean
+        fun restore(data: Map<String, String>): Boolean
+    }
+
+    internal data class ExecResult(val code: Int, val output: String)
+
+    internal fun exec(vararg command: String, timeoutSeconds: Long = 15): ExecResult = try {
+        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().use { it.readText() }
+        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
+            process.destroyForcibly()
+            ExecResult(-1, output)
+        } else {
+            ExecResult(process.exitValue(), output)
+        }
+    } catch (e: Exception) {
+        ExecResult(-1, e.message ?: e.javaClass.simpleName)
+    }
+
+    internal fun onPath(name: String): String? {
+        val path = System.getenv("PATH") ?: return null
+        return path.split(File.pathSeparator).asSequence()
+            .map { File(it, name) }
+            .firstOrNull { it.isFile && it.canExecute() }
+            ?.absolutePath
+    }
+
+    // ---------------------------------------------------------------------
+    // Windows: HKCU Internet Settings + InternetSetOption broadcast
+    // ---------------------------------------------------------------------
+    private object WindowsProxy : Impl {
+        override val name = "windows"
+        override val supported: Boolean get() = AppPaths.os == "windows"
+
+        private const val KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
+        private val VALUES = listOf("ProxyEnable", "ProxyServer", "ProxyOverride")
+
+        private interface WinInet : Library {
+            fun InternetSetOptionW(hInternet: Pointer?, dwOption: Int, lpBuffer: Pointer?, dwBufferLength: Int): Boolean
+        }
+
+        private fun query(name: String): String? {
+            val r = exec("reg", "query", KEY, "/v", name)
+            if (r.code != 0) return null
+            val regex = Regex("""(?m)^\s*${Regex.escape(name)}\s+(REG_\w+)\s+(.*?)\s*$""")
+            val m = regex.find(r.output) ?: return null
+            val type = m.groupValues[1]
+            val raw = m.groupValues[2]
+            return if (type == "REG_DWORD") {
+                raw.removePrefix("0x").toLongOrNull(16)?.toString() ?: raw
+            } else {
+                raw
+            }
+        }
+
+        private fun set(name: String, value: String?, type: String) {
+            if (value == null) {
+                exec("reg", "delete", KEY, "/v", name, "/f")
+            } else {
+                exec("reg", "add", KEY, "/v", name, "/t", type, "/d", value, "/f")
+            }
+        }
+
+        private fun broadcast() {
+            try {
+                val wininet = Native.load("wininet", WinInet::class.java)
+                wininet.InternetSetOptionW(null, 39, null, 0) // SETTINGS_CHANGED
+                wininet.InternetSetOptionW(null, 37, null, 0) // REFRESH
+            } catch (e: Throwable) {
+                AppPaths.log("wininet broadcast failed: ${e.message}")
+            }
+        }
+
+        override fun capture(): Map<String, String>? {
+            if (!supported) return null
+            val map = LinkedHashMap<String, String>()
+            for (v in VALUES) query(v)?.let { map[v] = it }
+            return map
+        }
+
+        override fun apply(port: Int, previous: Map<String, String>?): Boolean {
+            if (!supported) return false
+            val override = previous?.get("ProxyOverride")?.takeIf { it.isNotBlank() }
+                ?: "<local>;localhost;127.*"
+            set("ProxyServer", "127.0.0.1:$port", "REG_SZ")
+            set("ProxyOverride", override, "REG_SZ")
+            set("ProxyEnable", "1", "REG_DWORD")
+            broadcast()
+            return query("ProxyEnable") == "1" && query("ProxyServer") == "127.0.0.1:$port"
+        }
+
+        override fun restore(data: Map<String, String>): Boolean {
+            if (!supported) return false
+            set("ProxyEnable", data["ProxyEnable"] ?: "0", "REG_DWORD")
+            set("ProxyServer", data["ProxyServer"], "REG_SZ")
+            set("ProxyOverride", data["ProxyOverride"], "REG_SZ")
+            broadcast()
+            return true
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // macOS: networksetup per enabled network service
+    // ---------------------------------------------------------------------
+    private object MacProxy : Impl {
+        override val name = "macos"
+        private const val NETWORKSETUP = "/usr/sbin/networksetup"
+        override val supported: Boolean get() = AppPaths.os == "macos" && File(NETWORKSETUP).exists()
+
+        private fun services(): List<String> {
+            val r = exec(NETWORKSETUP, "-listallnetworkservices")
+            if (r.code != 0) return emptyList()
+            return r.output.lines().drop(1).map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("*") }
+        }
+
+        private fun getProxy(service: String, secure: Boolean): String =
+            exec(NETWORKSETUP, if (secure) "-getsecurewebproxy" else "-getwebproxy", service).output
+
+        private data class Parsed(val enabled: Boolean, val server: String, val port: String)
+
+        private fun parse(raw: String): Parsed {
+            fun field(key: String): String =
+                raw.lines().firstOrNull { it.startsWith("$key:") }?.substringAfter(":")?.trim().orEmpty()
+            return Parsed(
+                enabled = field("Enabled").equals("Yes", ignoreCase = true),
+                server = field("Server"),
+                port = field("Port"),
+            )
+        }
+
+        override fun capture(): Map<String, String>? {
+            if (!supported) return null
+            val map = LinkedHashMap<String, String>()
+            val svcs = services()
+            map["services"] = svcs.joinToString("\n")
+            for (s in svcs) {
+                map["web|$s"] = getProxy(s, secure = false)
+                map["secure|$s"] = getProxy(s, secure = true)
+            }
+            return map
+        }
+
+        override fun apply(port: Int, previous: Map<String, String>?): Boolean {
+            if (!supported) return false
+            val svcs = previous?.get("services")?.lines()?.filter { it.isNotBlank() } ?: services()
+            var ok = svcs.isNotEmpty()
+            for (s in svcs) {
+                ok = exec(NETWORKSETUP, "-setwebproxy", s, "127.0.0.1", port.toString()).code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setwebproxystate", s, "on").code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setsecurewebproxy", s, "127.0.0.1", port.toString()).code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setsecurewebproxystate", s, "on").code == 0 && ok
+            }
+            return ok
+        }
+
+        override fun restore(data: Map<String, String>): Boolean {
+            if (!supported) return false
+            val svcs = data["services"]?.lines()?.filter { it.isNotBlank() } ?: return true
+            var ok = true
+            for (s in svcs) {
+                for (secure in listOf(false, true)) {
+                    val key = (if (secure) "secure|" else "web|") + s
+                    val p = parse(data[key] ?: continue)
+                    val prefix = if (secure) "-setsecurewebproxy" else "-setwebproxy"
+                    val state = if (secure) "-setsecurewebproxystate" else "-setwebproxystate"
+                    if (p.enabled) {
+                        ok = exec(NETWORKSETUP, prefix, s, p.server, p.port).code == 0 && ok
+                        ok = exec(NETWORKSETUP, state, s, "on").code == 0 && ok
+                    } else {
+                        ok = exec(NETWORKSETUP, state, s, "off").code == 0 && ok
+                    }
+                }
+            }
+            return ok
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Linux: GNOME gsettings or KDE kioslaverc; manual fallback otherwise
+    // ---------------------------------------------------------------------
+    private object LinuxProxy : Impl {
+        override val name = "linux"
+
+        private val desktop = (System.getenv("XDG_CURRENT_DESKTOP").orEmpty() + " " +
+            System.getenv("DESKTOP_SESSION").orEmpty()).lowercase()
+
+        private val hasGsettings: Boolean = run {
+            val gs = onPath("gsettings") ?: return@run false
+            exec(gs, "list-schemas").output.contains("org.gnome.system.proxy")
+        }
+
+        private val kdeWrite: String? = listOf("kwriteconfig6", "kwriteconfig5").firstNotNullOfOrNull { onPath(it) }
+        private val kdeRead: String? = listOf("kreadconfig6", "kreadconfig5").firstNotNullOfOrNull { onPath(it) }
+        private val preferKde = desktop.contains("kde") || desktop.contains("plasma")
+        private val useKde = (preferKde && kdeWrite != null && kdeRead != null) || (!hasGsettings && kdeWrite != null && kdeRead != null)
+        private val useGnome = !useKde && hasGsettings
+
+        override val supported: Boolean get() = useGnome || useKde
+
+        private val gnomeKeys = listOf(
+            Triple("org.gnome.system.proxy", "mode", "mode"),
+            Triple("org.gnome.system.proxy.http", "host", "http_host"),
+            Triple("org.gnome.system.proxy.http", "port", "http_port"),
+            Triple("org.gnome.system.proxy.https", "host", "https_host"),
+            Triple("org.gnome.system.proxy.https", "port", "https_port"),
+        )
+        private val kdeKeys = listOf("ProxyType", "httpProxy", "httpsProxy", "ftpProxy", "socksProxy")
+
+        override fun capture(): Map<String, String>? {
+            val map = LinkedHashMap<String, String>()
+            if (useGnome) {
+                val gs = onPath("gsettings") ?: return null
+                for ((schema, key, id) in gnomeKeys) {
+                    val r = exec(gs, "get", schema, key)
+                    if (r.code != 0) return null
+                    map["gnome:$id"] = r.output.trim()
+                }
+                return map
+            }
+            if (useKde) {
+                val kr = kdeRead ?: return null
+                for (k in kdeKeys) {
+                    val r = exec(kr, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", k)
+                    map["kde:$k"] = r.output.trim()
+                }
+                return map
+            }
+            return null
+        }
+
+        override fun apply(port: Int, previous: Map<String, String>?): Boolean {
+            if (useGnome) {
+                val gs = onPath("gsettings") ?: return false
+                exec(gs, "set", "org.gnome.system.proxy", "mode", "'manual'")
+                exec(gs, "set", "org.gnome.system.proxy.http", "host", "'127.0.0.1'")
+                exec(gs, "set", "org.gnome.system.proxy.http", "port", port.toString())
+                exec(gs, "set", "org.gnome.system.proxy.https", "host", "'127.0.0.1'")
+                exec(gs, "set", "org.gnome.system.proxy.https", "port", port.toString())
+                return exec(gs, "get", "org.gnome.system.proxy", "mode").output.trim() == "'manual'"
+            }
+            if (useKde) {
+                val kw = kdeWrite ?: return false
+                val url = "http://127.0.0.1:$port"
+                var ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", "ProxyType", "--type", "int", "1").code == 0
+                for (k in listOf("httpProxy", "httpsProxy", "ftpProxy")) {
+                    ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", k, "--type", "string", url).code == 0 && ok
+                }
+                return ok
+            }
+            return false
+        }
+
+        override fun restore(data: Map<String, String>): Boolean {
+            if (data.keys.any { it.startsWith("gnome:") }) {
+                val gs = onPath("gsettings") ?: return false
+                var ok = true
+                for ((schema, key, id) in gnomeKeys) {
+                    val raw = data["gnome:$id"] ?: continue
+                    ok = exec(gs, "set", schema, key, raw).code == 0 && ok
+                }
+                return ok
+            }
+            if (data.keys.any { it.startsWith("kde:") }) {
+                val kw = kdeWrite ?: return false
+                var ok = true
+                for (k in kdeKeys) {
+                    val raw = data["kde:$k"] ?: continue
+                    val type = if (k == "ProxyType") "int" else "string"
+                    val value = if (raw.isEmpty() && type == "int") "0" else raw
+                    ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", k, "--type", type, value).code == 0 && ok
+                }
+                return ok
+            }
+            return true
+        }
+    }
+}
+
+/** Captures / applies / restores while persisting the pre-change snapshot. */
+class SystemProxyManager(
+    private val stateFile: Path = AppPaths.proxyStateFile,
+) {
+    private val store = us.leaf3stones.hy2desk.data.ProxyStateStore(stateFile)
+
+    var applied: Boolean = false
+        private set
+
+    /** Restore anything a previous run left behind (crash, power loss, kill). */
+    fun repairStale(): Boolean {
+        val snap = store.load() ?: return false
+        val restored = try {
+            SystemProxy.restore(snap.data)
+        } catch (e: Exception) {
+            AppPaths.log("stale system proxy restore failed: ${e.message}")
+            false
+        }
+        AppPaths.log("repaired stale system proxy snapshot: restored=$restored")
+        store.clear()
+        applied = false
+        return restored
+    }
+
+    /**
+     * Returns null on success (or when unsupported), or a failure description.
+     * Unsupported desktops are reported via [SystemProxy.supported] before call.
+     */
+    fun apply(port: Int): String? {
+        if (!SystemProxy.supported) return "unsupported"
+        val previous = SystemProxy.capture()
+        if (previous == null) {
+            AppPaths.log("system proxy capture failed")
+            return "capture failed"
+        }
+        store.save(
+            us.leaf3stones.hy2desk.data.ProxySnapshot(
+                platform = SystemProxy.platform,
+                data = previous,
+            ),
+        )
+        val ok = try {
+            SystemProxy.apply(port, previous)
+        } catch (e: Exception) {
+            AppPaths.log("system proxy apply failed: ${e.message}")
+            false
+        }
+        if (!ok) {
+            try {
+                SystemProxy.restore(previous)
+            } catch (_: Exception) {
+            }
+            store.clear()
+            applied = false
+            return "apply failed"
+        }
+        applied = true
+        return null
+    }
+
+    fun restore(): Boolean {
+        val snap = store.load()
+        if (applied || snap != null) {
+            val ok = snap?.let {
+                try {
+                    SystemProxy.restore(it.data)
+                } catch (e: Exception) {
+                    AppPaths.log("system proxy restore failed: ${e.message}")
+                    false
+                }
+            } ?: true
+            store.clear()
+            applied = false
+            return ok
+        }
+        return true
+    }
+}

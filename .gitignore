@@ -1,0 +1,10 @@
+.gradle/
+build/
+*/build/
+local.properties
+.kotlin/
+*.iml
+.idea/
+
+# Downloaded Hysteria core binaries (pinned in core/core.properties).
+desktopApp/src/main/resources/core/
