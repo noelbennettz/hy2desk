@@ -23,6 +23,13 @@ import us.leaf3stones.hy2desk.ui.App
 import java.awt.Dimension
 
 fun main(args: Array<String>) {
+    if (args.contains("--version")) {
+        println("hy2desk ${AppInfo.VERSION}")
+        return
+    }
+    if (args.contains("--self-test")) {
+        kotlin.system.exitProcess(SelfTest.run())
+    }
     val initialLink = args.firstOrNull {
         it.startsWith("hysteria2://", ignoreCase = true) || it.startsWith("hy2://", ignoreCase = true)
     }

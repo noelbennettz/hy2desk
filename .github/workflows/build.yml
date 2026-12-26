@@ -11,18 +11,22 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-latest, windows-latest, macos-latest, macos-15-intel ]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install test tools
-        run: sudo apt-get update && sudo apt-get install -y openssl fakeroot
       - name: Fetch and verify the Hysteria core
+        shell: bash
         run: bash scripts/core.sh fetch
       - name: Run tests
+        shell: bash
         run: ./gradlew test --console=plain
 
   package:
@@ -38,12 +42,12 @@ jobs:
             artifact: hy2desk-linux-x64
           - os: macos-latest
             task: packageDmg
-            arch: arm64
             artifact: hy2desk-macos-arm64
+            arch: arm64
           - os: macos-15-intel
             task: packageDmg
-            arch: x64
             artifact: hy2desk-macos-x64
+            arch: x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -60,6 +64,19 @@ jobs:
       - name: Build package
         shell: bash
         run: ./gradlew :desktopApp:${{ matrix.task }} --console=plain
+      - name: Smoke test the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HY2DESK_CONFIG_DIR="$RUNNER_TEMP/hy2desk-selftest"
+          rm -rf "$HY2DESK_CONFIG_DIR"
+          case "${{ runner.os }}" in
+            Linux) APP="desktopApp/build/compose/binaries/main/app/hy2desk/bin/hy2desk" ;;
+            Windows) APP="desktopApp/build/compose/binaries/main/app/hy2desk/hy2desk.exe" ;;
+            macOS) APP="desktopApp/build/compose/binaries/main/app/hy2desk.app/Contents/MacOS/hy2desk" ;;
+          esac
+          "$APP" --version
+          "$APP" --self-test
       - name: Show jpackage logs
         if: failure()
         shell: bash

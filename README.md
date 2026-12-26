@@ -66,7 +66,7 @@ scripts/core.sh fetch            # downloads and verifies the core for this host
 
 `scripts/core.sh fetch --all` fetches every pinned platform (Linux, Windows, macOS arm64 and x64). Set `HY2_GITHUB_MIRROR=https://gh-proxy.com/` if GitHub release downloads are slow. Use `scripts/core.sh verify` to check hashes.
 
-Tests: `:shared:test` runs the ported pure-Kotlin tests (link parsing, YAML, diagnostics, redaction); `:desktopApp:test` runs an end-to-end test that starts a local Hysteria 2 server, connects the bundled core with `lazy: true`, sends an HTTP proxy request and a SOCKS5 request through the counting relay, and checks byte counters. It needs `openssl` and the host core binary.
+Tests: `:shared:test` runs the ported pure-Kotlin tests (link parsing, YAML, diagnostics, redaction); `:desktopApp:test` runs an end-to-end test that starts a local Hysteria 2 server, connects the bundled core with `lazy: true`, sends an HTTP proxy request and a SOCKS5 request through the counting relay, and checks byte counters. The packaged app also has a headless smoke test, `hy2desk --self-test`, which checks that the bundled core runs and that system proxy capture/apply/restore leaves the host settings unchanged. CI runs the tests on Windows, macOS (arm64 and x64) and Linux, and runs `--self-test` on every packaged build.
 
 ## Project layout
 

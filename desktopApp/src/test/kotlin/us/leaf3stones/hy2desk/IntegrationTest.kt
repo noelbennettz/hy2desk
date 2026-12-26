@@ -22,8 +22,9 @@ import us.leaf3stones.hy2desk.proxy.LocalProxy
 /**
  * End-to-end check against a real local Hysteria 2 server:
  * browser-like client -> counting relay -> core (HTTP and SOCKS5) -> server ->
- * a local HTTP origin. Runs only when the bundled core and `openssl` exist
- * (Linux CI fetches both).
+ * a local HTTP origin. Runs on every platform once the host's core binary has
+ * been fetched with scripts/core.sh; the test certificate is committed (test
+ * only) so no external tools are needed.
  */
 class IntegrationTest {
     private var server: Process? = null
@@ -44,29 +45,20 @@ class IntegrationTest {
         }
     }
 
-    private fun onPath(name: String): Boolean =
-        (System.getenv("PATH") ?: "").split(java.io.File.pathSeparator)
-            .any { java.io.File(it, name).canExecute() }
-
     private fun freePort(): Int = ServerSocket(0).use { it.localPort }
 
-    private fun generateCert(dir: Path) {
-        val openssl = if (onPath("openssl")) "openssl" else "/usr/bin/openssl"
-        val r = ProcessBuilder(
-            openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
-            "-keyout", dir.resolve("key.pem").toString(),
-            "-out", dir.resolve("cert.pem").toString(),
-            "-days", "2", "-nodes", "-subj", "/CN=localhost",
-            "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1",
-        ).redirectErrorStream(true).start()
-        val out = r.inputStream.bufferedReader().readText()
-        assertTrue("openssl failed: $out", r.waitFor(15, TimeUnit.SECONDS) && r.exitValue() == 0)
+    /** Copy the committed test certificate (CN=localhost, valid until 2036) into [dir]. */
+    private fun copyTestCert(dir: Path) {
+        for (name in listOf("cert.pem", "key.pem")) {
+            val stream = IntegrationTest::class.java.getResourceAsStream("/testdata/$name")
+                ?: error("missing test certificate resource $name")
+            Files.write(dir.resolve(name), stream.use { it.readBytes() })
+        }
     }
 
     @Before
     fun requirePrerequisites() {
-        assumeTrue("needs Linux core resource", AppPaths.coreResourceAvailable())
-        assumeTrue("needs openssl", onPath("openssl") || Files.exists(Path.of("/usr/bin/openssl")))
+        assumeTrue("needs the bundled core for ${AppPaths.corePlatform}", AppPaths.coreResourceAvailable())
     }
 
     @After
@@ -81,7 +73,7 @@ class IntegrationTest {
     @Test
     fun `http and socks5 proxies relay through a local hysteria server and count bytes`() {
         val dir = Files.createTempDirectory("hy2desk-it-run").also { tempDirs.add(it) }
-        generateCert(dir)
+        copyTestCert(dir)
         val binary = AppPaths.coreBinary()
         require(binary.toFile().canExecute() || binary.toFile().setExecutable(true))
 
@@ -104,8 +96,8 @@ class IntegrationTest {
             """
             listen: 127.0.0.1:$serverPort
             tls:
-              cert: ${dir.resolve("cert.pem")}
-              key: ${dir.resolve("key.pem")}
+              cert: "${dir.resolve("cert.pem").toString().replace("\\", "/")}"
+              key: "${dir.resolve("key.pem").toString().replace("\\", "/")}"
             auth:
               type: password
               password: "testpass"

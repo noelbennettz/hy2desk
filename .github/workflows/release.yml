@@ -39,6 +39,19 @@ jobs:
       - name: Build package
         shell: bash
         run: ./gradlew :desktopApp:${{ matrix.task }} --console=plain
+      - name: Smoke test the packaged app
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HY2DESK_CONFIG_DIR="$RUNNER_TEMP/hy2desk-selftest"
+          rm -rf "$HY2DESK_CONFIG_DIR"
+          case "${{ runner.os }}" in
+            Linux) APP="desktopApp/build/compose/binaries/main/app/hy2desk/bin/hy2desk" ;;
+            Windows) APP="desktopApp/build/compose/binaries/main/app/hy2desk/hy2desk.exe" ;;
+            macOS) APP="desktopApp/build/compose/binaries/main/app/hy2desk.app/Contents/MacOS/hy2desk" ;;
+          esac
+          "$APP" --version
+          "$APP" --self-test
       - name: Collect artifacts
         shell: bash
         run: |
