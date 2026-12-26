@@ -1,7 +1,7 @@
 package us.leaf3stones.hy2desk
 
-import java.util.concurrent.TimeUnit
 import us.leaf3stones.hy2desk.platform.SystemProxy
+import java.util.concurrent.TimeUnit
 
 /**
  * Headless smoke test for packaged builds: `hy2desk --self-test`.

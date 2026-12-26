@@ -53,11 +53,13 @@ compose.desktop {
                 shortcut = true
                 debMaintainer = "hy2desk contributors"
                 appCategory = "Network"
+                iconFile.set(project.file("src/main/resources/icons/icon.png"))
             }
             windows {
                 menuGroup = "hy2desk"
                 shortcut = true
                 upgradeUuid = "6b0f0a9e-4f8e-4c32-9d4e-2c5b7a1f3c11"
+                iconFile.set(project.file("src/main/resources/icons/icon.ico"))
             }
             macOS {
                 bundleID = "us.leaf3stones.hy2desk"
@@ -65,6 +67,7 @@ compose.desktop {
                 packageName = "hy2desk"
                 minimumSystemVersion = "12.0"
                 appCategory = "public.app-category.utilities"
+                iconFile.set(project.file("src/main/resources/icons/icon.icns"))
                 infoPlist {
                     extraKeysRawXml = """
                         <key>CFBundleURLTypes</key>

@@ -3,10 +3,10 @@ package us.leaf3stones.hy2desk.platform
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import us.leaf3stones.hy2desk.AppPaths
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
-import us.leaf3stones.hy2desk.AppPaths
 import java.util.concurrent.TimeUnit
 
 /**
@@ -239,7 +239,7 @@ object SystemProxy {
         private val kdeWrite: String? = listOf("kwriteconfig6", "kwriteconfig5").firstNotNullOfOrNull { onPath(it) }
         private val kdeRead: String? = listOf("kreadconfig6", "kreadconfig5").firstNotNullOfOrNull { onPath(it) }
         private val preferKde = desktop.contains("kde") || desktop.contains("plasma")
-        private val useKde = (preferKde && kdeWrite != null && kdeRead != null) || (!hasGsettings && kdeWrite != null && kdeRead != null)
+        private val useKde = (preferKde || !hasGsettings) && kdeWrite != null && kdeRead != null
         private val useGnome = !useKde && hasGsettings
 
         override val supported: Boolean get() = useGnome || useKde
@@ -288,9 +288,15 @@ object SystemProxy {
             if (useKde) {
                 val kw = kdeWrite ?: return false
                 val url = "http://127.0.0.1:$port"
-                var ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", "ProxyType", "--type", "int", "1").code == 0
+                var ok = exec(
+                    kw, "--file", "kioslaverc", "--group", "Proxy Settings",
+                    "--key", "ProxyType", "--type", "int", "1",
+                ).code == 0
                 for (k in listOf("httpProxy", "httpsProxy", "ftpProxy")) {
-                    ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", k, "--type", "string", url).code == 0 && ok
+                    ok = exec(
+                        kw, "--file", "kioslaverc", "--group", "Proxy Settings",
+                        "--key", k, "--type", "string", url,
+                    ).code == 0 && ok
                 }
                 return ok
             }
@@ -314,7 +320,10 @@ object SystemProxy {
                     val raw = data["kde:$k"] ?: continue
                     val type = if (k == "ProxyType") "int" else "string"
                     val value = if (raw.isEmpty() && type == "int") "0" else raw
-                    ok = exec(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", k, "--type", type, value).code == 0 && ok
+                    ok = exec(
+                        kw, "--file", "kioslaverc", "--group", "Proxy Settings",
+                        "--key", k, "--type", type, value,
+                    ).code == 0 && ok
                 }
                 return ok
             }

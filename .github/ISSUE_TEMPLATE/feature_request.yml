@@ -1,0 +1,56 @@
+name: Feature request
+description: Suggest an improvement that fits hy2desk's small, quiet scope
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        hy2desk is deliberately small: Hysteria 2 only, one share link per
+        profile, HTTP and SOCKS5 proxy only, no account and no telemetry. Before
+        asking, read [What this project will not accept](https://github.com/noelbennettz/hy2desk/blob/main/CONTRIBUTING.md#what-this-project-will-not-accept)
+        — TUN, other protocols, subscriptions, rule routing and split tunnelling
+        are out of scope by design. A feature that adds a decision to the home
+        screen needs a strong reason.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe the situation as a user would experience it, not just the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: How should it work for someone who does not want to learn how proxies work?
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Where does this matter?
+      options:
+        - All platforms
+        - Windows
+        - macOS
+        - Linux
+        - Only my platform
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope check
+      options:
+        - label: This is not TUN/VPN mode, another protocol, subscriptions, rule routing or split tunnelling.
+          required: true
+        - label: This does not add analytics, ads, accounts or network calls to third parties.
+          required: true
+        - label: I have searched existing issues and the documentation first.
+          required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Mockups, alternatives you considered, or how Hy2droid does it if it applies.

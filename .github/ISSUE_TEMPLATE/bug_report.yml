@@ -1,0 +1,113 @@
+name: Bug report
+description: The app does something other than what the documentation says
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [Troubleshooting and diagnostics](https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#troubleshooting-and-diagnostics)
+        and the [FAQ](https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#faq)
+        first — "connected but nothing loads" usually ends there.
+
+        hy2desk is alpha software. Never put a password, a share link or a server
+        address in this issue, and never paste a core log line that carries a URI.
+        A vulnerability belongs in
+        [private reporting](https://github.com/noelbennettz/hy2desk/security/advisories/new),
+        not here.
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: Before submitting
+      options:
+        - label: The newest alpha/release (or `main`) still has this problem.
+          required: true
+        - label: This is not a bug in the Hysteria core or in my own server —
+            those belong to [apernet/hysteria](https://github.com/apernet/hysteria).
+          required: true
+        - label: This issue and the zip I attach contain no share link, password,
+            server address or obfuscation password.
+          required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: App version
+      description: Settings → About. Include the core version if you know it.
+      placeholder: 0.1.0, core v2.14.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows 10 / 11 (x64)
+        - macOS 12+ (Apple Silicon)
+        - macOS 12+ (Intel)
+        - Linux (GNOME)
+        - Linux (KDE)
+        - Linux (other desktop)
+    validations:
+      required: true
+  - type: input
+    id: os-version
+    attributes:
+      label: OS version and desktop environment
+      description: Windows build, macOS release, or Linux distribution, version and desktop.
+      placeholder: macOS 15.2 / Ubuntu 24.04 GNOME 46 / Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it was installed
+      options:
+        - Release MSI from GitHub
+        - Release DMG from GitHub
+        - Release DEB from GitHub
+        - Built from source
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: proxy-mode
+    attributes:
+      label: How the proxy is being used
+      options:
+        - Automatic system proxy (default)
+        - Manual HTTP proxy 127.0.0.1:8080
+        - Manual SOCKS5 127.0.0.1:1080
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected and what happened instead. Include the hint shown under the status card if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a profile from a link
+        2. Press the power button
+        3. Open a browser and load ...
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        Attach or paste the export from Settings → Core diagnostics and log export
+        (exported zip under the config directory's exports/ folder), after
+        checking it for server addresses you would rather not share.
+        The result of `hy2desk --self-test` is also useful.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, whether the connection works with another client, or a suspected related change.

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Troubleshooting and diagnostics
+    url: https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#troubleshooting-and-diagnostics
+    about: Diagnostics, Export logs, self-test and what a core log line means.
+  - name: FAQ
+    url: https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#faq
+    about: Alpha status, supported systems, HTTP/SOCKS5 limits, TUN, subscriptions and privacy.
+  - name: Report a vulnerability
+    url: https://github.com/noelbennettz/hy2desk/security/advisories/new
+    about: Private advisory only. Never open a public issue with technical detail.

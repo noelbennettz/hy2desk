@@ -1,5 +1,10 @@
 package us.leaf3stones.hy2desk.core
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import us.leaf3stones.hy2desk.AppPaths
+import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
+import us.leaf3stones.hy2desk.data.Profile
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -8,11 +13,6 @@ import java.net.URI
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import us.leaf3stones.hy2desk.AppPaths
-import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
-import us.leaf3stones.hy2desk.data.Profile
 
 /**
  * Measures one profile's round-trip latency by talking to the node through a

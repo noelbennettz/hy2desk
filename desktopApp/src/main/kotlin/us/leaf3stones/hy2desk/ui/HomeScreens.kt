@@ -50,8 +50,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import us.leaf3stones.hy2desk.AppViewModel
-import us.leaf3stones.hy2desk.data.CoreProblem
 import us.leaf3stones.hy2desk.core.TunnelState
+import us.leaf3stones.hy2desk.data.CoreProblem
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.data.ProfileOrdering
 import us.leaf3stones.hy2desk.i18n.LocalStrings
@@ -255,7 +255,8 @@ fun HomeScreen(
         }
 
         // ---- bottom actions ----------------------------------------------
-        val connected = state is TunnelState.Connected || state is TunnelState.Connecting || state is TunnelState.Disconnecting
+        val connected = state is TunnelState.Connected ||
+            state is TunnelState.Connecting || state is TunnelState.Disconnecting
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp),
             horizontalArrangement = Arrangement.End,

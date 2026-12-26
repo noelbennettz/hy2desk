@@ -1,15 +1,5 @@
 package us.leaf3stones.hy2desk
 
-import java.awt.Toolkit
-import java.awt.datatransfer.StringSelection
-import java.nio.file.Files
-import java.nio.file.Path
-import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.PosixFilePermissions
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,13 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import us.leaf3stones.hy2desk.data.CoreProblem
-import us.leaf3stones.hy2desk.data.CoreDiagnosis
 import us.leaf3stones.hy2desk.core.CoreProcess
 import us.leaf3stones.hy2desk.core.LatencyProbe
 import us.leaf3stones.hy2desk.core.TrafficStats
 import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.AppJson
+import us.leaf3stones.hy2desk.data.CoreDiagnosis
+import us.leaf3stones.hy2desk.data.CoreProblem
 import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
 import us.leaf3stones.hy2desk.data.HysteriaUri
 import us.leaf3stones.hy2desk.data.Profile
@@ -49,6 +39,16 @@ import us.leaf3stones.hy2desk.platform.SingleInstance
 import us.leaf3stones.hy2desk.platform.SystemProxy
 import us.leaf3stones.hy2desk.platform.SystemProxyManager
 import us.leaf3stones.hy2desk.proxy.LocalProxy
+import java.awt.Toolkit
+import java.awt.datatransfer.StringSelection
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.PosixFilePermissions
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 data class Ports(val http: Int = 8080, val socks: Int = 1080)
 
@@ -595,9 +595,8 @@ class AppViewModel(
             val t = translator()
             try {
                 Files.createDirectories(AppPaths.exportsDir)
-                val zip = AppPaths.exportsDir.resolve(
-                    "hy2desk-logs-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".zip",
-                )
+                val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+                val zip = AppPaths.exportsDir.resolve("hy2desk-logs-$stamp.zip")
                 ZipOutputStream(Files.newOutputStream(zip)).use { zos ->
                     fun add(name: String, bytes: ByteArray) {
                         zos.putNextEntry(ZipEntry(name))

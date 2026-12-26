@@ -1,8 +1,13 @@
-# hy2desk
+# hy2desk (alpha)
+
+**Status: alpha.** hy2desk is under active development ahead of its first release (v0.1.0). Expect rough edges, changing details and bugs; please report what you find.
 
 A simple Hysteria 2 client for Windows, macOS and Linux: paste a `hysteria2://` link, press the power button, browse.
 
-<img src="screenshots/home.png" width="300" alt="hy2desk home screen: Not connected status card, one profile called Home, power and add buttons">
+<p>
+  <img src="screenshots/home.png" width="300" alt="hy2desk connected home screen: Connected status card naming the profile Home, profile list with Home marked In use, power and add buttons">
+  <img src="screenshots/settings.png" width="300" alt="hy2desk settings screen: Display switches for server address, live traffic and launch latency test, theme, language and system proxy section">
+</p>
 
 hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2droid). It keeps the same quiet, one-protocol, one-button idea and leaves out everything else:
 
@@ -39,11 +44,11 @@ browser / app ──▶ 127.0.0.1:8080 (HTTP) or :1080 (SOCKS5)   hy2desk counti
 - Only apps that honour proxy settings use the tunnel (browsers, most desktop apps). hy2desk does not take over all traffic on the machine.
 - The system proxy only points at HTTP. SOCKS5 is there for apps where you set a proxy manually, and its UDP associate bypasses the counting relay (so UDP is not counted in live traffic).
 - Linux desktops without GNOME/KDE proxy control: use the copy button in Settings and configure the proxy yourself.
-- If the app is not signed yet, macOS Gatekeeper and Windows SmartScreen will ask you to open it manually; instructions are on the release page.
+- The builds are not code-signed yet. macOS Gatekeeper and Windows SmartScreen will ask you to open the app manually; see [DOCS > Installing an unsigned build](DOCS.md#installing-an-unsigned-build).
 
 ## Download and install
 
-Releases are on the GitHub Releases page:
+Alpha builds are on the GitHub Releases page once tagged. The package names are:
 
 | Platform | File |
 | --- | --- |
@@ -52,7 +57,17 @@ Releases are on the GitHub Releases page:
 | macOS Intel | `hy2desk-<version>-x64.dmg` |
 | Linux x64 | `hy2desk_<version>-1_amd64.deb` |
 
-Each release ships `SHA256SUMS.txt` and `BUILD-INFO.txt`.
+Each release ships `SHA256SUMS.txt` and `BUILD-INFO.txt`. There is no code signing yet, so no certificate fingerprint to compare.
+
+## Verify your download
+
+Every release includes `SHA256SUMS.txt` next to the packages:
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing    # only the files you downloaded
+```
+
+On macOS use `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`; on PowerShell use `Get-FileHash <file> -Algorithm SHA256` and compare with the line in `SHA256SUMS.txt`.
 
 ## Build from source
 
@@ -68,20 +83,20 @@ scripts/core.sh fetch            # downloads and verifies the core for this host
 
 Tests: `:shared:test` runs the ported pure-Kotlin tests (link parsing, YAML, diagnostics, redaction); `:desktopApp:test` runs an end-to-end test that starts a local Hysteria 2 server, connects the bundled core with `lazy: true`, sends an HTTP proxy request and a SOCKS5 request through the counting relay, and checks byte counters. The packaged app also has a headless smoke test, `hy2desk --self-test`, which checks that the bundled core runs and that system proxy capture/apply/restore leaves the host settings unchanged. CI runs the tests on Windows, macOS (arm64 and x64) and Linux, and runs `--self-test` on every packaged build.
 
-## Project layout
+## Documentation
 
-```
-shared/       Pure Kotlin data layer shared with Hy2droid's ideas:
-              Profile, HysteriaUri, HysteriaConfigBuilder, CoreDiagnosis, Redact, …
-desktopApp/   Compose Multiplatform desktop app:
-              UI, core process, counting relay, latency probe, system proxy,
-              tray, autostart, deep links, single instance, storage, i18n
-core/         core.properties — pinned Hysteria core version and SHA-256 hashes
-scripts/      core.sh — fetch / verify the pinned core binaries
-```
+| Document | Covers |
+| --- | --- |
+| [DOCS.md](DOCS.md) | Features, settings, profile fields, languages, internals, repository layout, build and core scripts, CI and releases, security notes, troubleshooting, FAQ |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup, the checks to run before a pull request, the DCO sign-off every commit needs, and what the project will not accept |
+| [SECURITY.md](SECURITY.md) | In-scope and out-of-scope reports, how to report a vulnerability privately |
+| [NOTICE](NOTICE) | Third-party notices (Hysteria core, Hy2droid-derived data layer, Kotlin/Compose, JNA) |
+| [LICENSE](LICENSE) | GNU Affero General Public License v3.0 |
 
-Data lives in the per-user config directory (`%APPDATA%\hy2desk`, `~/Library/Application Support/hy2desk`, `~/.config/hy2desk`): `profiles.json`, `settings.json`, `proxy-state.json` and `logs/`. Profile passwords are stored in plain text in that user-only directory, the same trust model as Hy2droid. Session YAMLs are written with mode 0600 in the cache directory, deleted on disconnect, and stale ones are removed on the next run.
+## Security
 
-## Credits and licence
+Report a vulnerability through GitHub's **Security → Report a vulnerability** form on this repository, never in a public issue. See [SECURITY.md](SECURITY.md) for what is in scope and [DOCS.md](DOCS.md#security-notes) for how secrets are stored and what the app does not protect against.
+
+## Licence
 
 hy2desk is free software under the GNU Affero General Public License v3.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The local proxy layer is built on the official [Hysteria 2](https://github.com/apernet/hysteria) core (MIT). The profile model and config builder were ported from [Hy2droid](https://github.com/noelbennettz/Hy2droid).

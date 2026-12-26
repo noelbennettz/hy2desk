@@ -1,12 +1,12 @@
 package us.leaf3stones.hy2desk.core
 
+import kotlin.concurrent.thread
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 
 /** Lifecycle state of the local proxy session. */
 sealed interface TunnelState {

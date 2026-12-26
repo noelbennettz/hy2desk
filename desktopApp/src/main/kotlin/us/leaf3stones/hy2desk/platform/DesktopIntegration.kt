@@ -1,10 +1,10 @@
 package us.leaf3stones.hy2desk.platform
 
+import us.leaf3stones.hy2desk.AppPaths
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
 import java.nio.file.Files
 import java.nio.file.Path
-import us.leaf3stones.hy2desk.AppPaths
 
 /** Start-on-login registration for the packaged app. */
 object Autostart {
@@ -37,7 +37,9 @@ object Autostart {
             when (AppPaths.os) {
                 "windows" -> {
                     val r = if (enabled) {
-                        SystemProxy.exec("reg", "add", WIN_RUN_KEY, "/v", WIN_VALUE, "/t", "REG_SZ", "/d", "\"$exe\"", "/f")
+                        SystemProxy.exec(
+                            "reg", "add", WIN_RUN_KEY, "/v", WIN_VALUE, "/t", "REG_SZ", "/d", "\"$exe\"", "/f",
+                        )
                     } else {
                         SystemProxy.exec("reg", "delete", WIN_RUN_KEY, "/v", WIN_VALUE, "/f")
                     }
@@ -54,7 +56,8 @@ object Autostart {
                             plist,
                             """
                             <?xml version="1.0" encoding="UTF-8"?>
-                            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+                            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
+                              "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
                             <plist version="1.0">
                             <dict>
                                 <key>Label</key><string>us.leaf3stones.hy2desk</string>

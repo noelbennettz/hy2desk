@@ -1,13 +1,6 @@
 package us.leaf3stones.hy2desk
 
 import com.sun.net.httpserver.HttpServer
-import java.io.DataInputStream
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -18,6 +11,13 @@ import us.leaf3stones.hy2desk.core.CoreProcess
 import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.proxy.LocalProxy
+import java.io.DataInputStream
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.TimeUnit
 
 /**
  * End-to-end check against a real local Hysteria 2 server:
@@ -118,7 +118,10 @@ class IntegrationTest {
                 }.apply { isDaemon = true; start() }
             }
         waitFor(8_000) { synchronized(serverLog) { serverLog.contains("server up and running") } }
-        assertTrue("server did not start: $serverLog", synchronized(serverLog) { serverLog.contains("server up and running") })
+        assertTrue(
+            "server did not start: $serverLog",
+            synchronized(serverLog) { serverLog.contains("server up and running") },
+        )
 
         // Core process with the same YAML builder the app uses (no auth, lazy on).
         val profile = Profile(
@@ -161,7 +164,10 @@ class IntegrationTest {
         // 1) HTTP proxy request (absolute-form GET through CONNECT-capable HTTP proxy).
         val httpResponse = httpViaProxy(proxy.httpPort, originPort)
         assertTrue("unexpected HTTP response: $httpResponse", httpResponse.contains("hello-from-origin"))
-        assertTrue("expected HTTP 200: $httpResponse", httpResponse.startsWith("HTTP/1.1 200") || httpResponse.startsWith("HTTP/1.0 200"))
+        assertTrue(
+            "expected HTTP 200: $httpResponse",
+            httpResponse.startsWith("HTTP/1.1 200") || httpResponse.startsWith("HTTP/1.0 200"),
+        )
         val afterHttp = waitForCounts(proxy)
 
         // 2) SOCKS5 CONNECT through the relay.
@@ -207,7 +213,10 @@ class IntegrationTest {
             out.flush()
             val greeting = ByteArray(2)
             input.readFully(greeting)
-            assertTrue("unexpected SOCKS greeting: ${greeting.toList()}", greeting[0].toInt() == 5 && greeting[1].toInt() == 0)
+            assertTrue(
+                "unexpected SOCKS greeting: ${greeting.toList()}",
+                greeting[0].toInt() == 5 && greeting[1].toInt() == 0,
+            )
             val connect = byteArrayOf(
                 0x05, 0x01, 0x00, 0x01,
                 127, 0, 0, 1,

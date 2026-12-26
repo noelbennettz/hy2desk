@@ -61,7 +61,11 @@ fun ScreenHeader(title: String, onBack: (() -> Unit)? = null) {
     ) {
         if (onBack != null) {
             IconButton(onClick = onBack) {
-                Icon(HyIcons.ArrowBack, contentDescription = LocalStrings.current["back"], tint = MaterialTheme.colorScheme.onSurface)
+                Icon(
+                    HyIcons.ArrowBack,
+                    contentDescription = LocalStrings.current["back"],
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
             }
         } else {
             Spacer(Modifier.width(14.dp))
@@ -115,9 +119,18 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.5f))
+            Text(
+                title,
+                fontSize = 14.sp,
+                color = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = 0.5f),
+            )
             if (!subtitle.isNullOrBlank()) {
-                Text(subtitle, fontSize = 11.5.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 1.dp))
+                Text(
+                    subtitle,
+                    fontSize = 11.5.sp,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 1.dp),
+                )
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -146,7 +159,12 @@ private fun DropdownRow(
             }
             Text(valueText, fontSize = 12.5.sp, color = colors.onSurfaceVariant)
             Spacer(Modifier.width(2.dp))
-            Icon(HyIcons.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+            Icon(
+                HyIcons.ChevronRight,
+                contentDescription = null,
+                tint = colors.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (value, label) ->
@@ -193,7 +211,12 @@ private fun NavRow(title: String, subtitle: String?, onClick: () -> Unit) {
             Text(title, fontSize = 14.sp)
             if (!subtitle.isNullOrBlank()) Text(subtitle, fontSize = 11.5.sp, color = colors.onSurfaceVariant)
         }
-        Icon(HyIcons.ChevronRight, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        Icon(
+            HyIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
     }
 }
 
@@ -337,7 +360,11 @@ private fun EditField(
         onValueChange = onChange,
         label = { Text(label, fontSize = 13.sp) },
         singleLine = true,
-        visualTransformation = if (password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+        visualTransformation = if (password) {
+            PasswordVisualTransformation()
+        } else {
+            androidx.compose.ui.text.input.VisualTransformation.None
+        },
         modifier = modifier.fillMaxWidth().padding(bottom = 10.dp),
         textStyle = MaterialTheme.typography.bodyMedium,
     )
@@ -547,7 +574,8 @@ fun LicensesScreen(onBack: () -> Unit) {
                 s["licenses_text"],
                 fontSize = 13.sp,
                 lineHeight = 21.sp,
-                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 10.dp),
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 10.dp),
             )
         }
     }

@@ -1,8 +1,8 @@
 package us.leaf3stones.hy2desk.i18n
 
 import androidx.compose.runtime.staticCompositionLocalOf
-import java.util.Locale
 import kotlinx.serialization.json.Json
+import java.util.Locale
 
 /** Tiny resource-backed string catalog. Base strings are English. */
 object Strings {

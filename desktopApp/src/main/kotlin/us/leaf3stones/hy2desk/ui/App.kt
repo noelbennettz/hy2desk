@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -44,7 +45,11 @@ fun App(vm: AppViewModel) {
     val direction = if (language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
     Hy2DeskTheme(settings.theme) {
-        CompositionLocalProvider(LocalStrings provides strings, LocalLayoutDirection provides direction) {
+        CompositionLocalProvider(
+            LocalStrings provides strings,
+            LocalLayoutDirection provides direction,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+        ) {
             var screen by remember { mutableStateOf<Screen>(Screen.Home) }
             var addOpen by remember { mutableStateOf(false) }
             var addPrefill by remember { mutableStateOf("") }

@@ -22,17 +22,23 @@ object AppPaths {
     val configDir: Path = System.getProperty("hy2desk.configDir")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
         ?: System.getenv("HY2DESK_CONFIG_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
         ?: when (os) {
-            "windows" -> Path.of(System.getenv("APPDATA") ?: home.resolve("AppData/Roaming").toString()).resolve("hy2desk")
+            "windows" -> Path.of(System.getenv("APPDATA") ?: home.resolve("AppData/Roaming").toString())
+                .resolve("hy2desk")
             "macos" -> home.resolve("Library/Application Support/hy2desk")
-            else -> Path.of(System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: home.resolve(".config").toString()).resolve("hy2desk")
+            else -> Path.of(
+                System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() } ?: home.resolve(".config").toString(),
+            ).resolve("hy2desk")
         }
 
     val cacheDir: Path = System.getProperty("hy2desk.cacheDir")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
         ?: System.getenv("HY2DESK_CACHE_DIR")?.takeIf { it.isNotBlank() }?.let { Path.of(it) }
         ?: when (os) {
-            "windows" -> Path.of(System.getenv("LOCALAPPDATA") ?: home.resolve("AppData/Local").toString()).resolve("hy2desk")
+            "windows" -> Path.of(System.getenv("LOCALAPPDATA") ?: home.resolve("AppData/Local").toString())
+                .resolve("hy2desk")
             "macos" -> home.resolve("Library/Caches/hy2desk")
-            else -> Path.of(System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: home.resolve(".cache").toString()).resolve("hy2desk")
+            else -> Path.of(
+                System.getenv("XDG_CACHE_HOME")?.takeIf { it.isNotBlank() } ?: home.resolve(".cache").toString(),
+            ).resolve("hy2desk")
         }
 
     val logsDir: Path = configDir.resolve("logs")
