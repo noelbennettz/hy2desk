@@ -1,15 +1,20 @@
 package us.leaf3stones.hy2desk.platform
 
 import javax.swing.JComponent
+import javax.swing.JPopupMenu
 import javax.swing.JWindow
 import javax.swing.SwingUtilities
+import javax.swing.event.PopupMenuEvent
+import javax.swing.event.PopupMenuListener
 import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.i18n.Translator
 import java.awt.BorderLayout
 import java.awt.Color
+import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
+import java.awt.EventQueue
 import java.awt.Font
 import java.awt.FontMetrics
 import java.awt.Graphics
@@ -24,10 +29,10 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 
 /**
- * The tray popup: a small transparent JWindow painted on one canvas. Using a
- * plain AWT window with a Swing mouse listener gives reliable clicks on every
- * desktop, and per-pixel transparency lets the card have real rounded corners
- * and a soft shadow like the app mockup.
+ * The tray popup: a JPopupMenu painting one rounded card on a single canvas.
+ * Being a real Swing popup gives it the popup mouse grab and outside-click
+ * dismiss for free, while the translucent heavyweight popup window keeps the
+ * rounded corners transparent (no shadow).
  */
 object SwingTrayMenu {
     private const val MENU_WIDTH = 264
@@ -38,7 +43,8 @@ object SwingTrayMenu {
     private const val RADIUS = 16
     private val busyColor = Color(0xF3, 0xB5, 0x62)
 
-    private var current: JWindow? = null
+    private var ownerWindow: JWindow? = null
+    private var current: JPopupMenu? = null
 
     private data class Palette(
         val bg: Color,
@@ -219,40 +225,63 @@ object SwingTrayMenu {
         showPopup(elements, p, origin)
     }
 
-    private fun hide() {
-        current?.let { window -> runCatching { window.isVisible = false; window.dispose() } }
-        current = null
+    private class RoundedPopupMenu : JPopupMenu() {
+        init {
+            isOpaque = false
+            border = null
+            layout = BorderLayout()
+        }
+
+        override fun show(invoker: Component?, x: Int, y: Int) {
+            super.show(invoker, x, y)
+            val shownAt = System.currentTimeMillis()
+            EventQueue.invokeLater {
+                val window = SwingUtilities.getWindowAncestor(this) as? JWindow ?: return@invokeLater
+                // The heavyweight popup window has to be translucent too, or its
+                // rectangular background shows around the rounded card.
+                if (window.type == Window.Type.POPUP &&
+                    window.graphicsConfiguration?.isTranslucencyCapable == true
+                ) {
+                    window.background = Color(0, 0, 0, 0)
+                    repaint()
+                }
+                window.addWindowFocusListener(object : WindowAdapter() {
+                    override fun windowLostFocus(e: WindowEvent?) {
+                        if (System.currentTimeMillis() - shownAt > 250) isVisible = false
+                    }
+                })
+            }
+        }
     }
 
     private fun showPopup(elements: List<Element>, p: Palette, origin: Point) {
-        hide()
+        current?.let { old -> runCatching { old.isVisible = false } }
+        val owner = ownerWindow ?: JWindow().also { window ->
+            window.background = Color(0, 0, 0, 0)
+            window.isAlwaysOnTop = true
+            window.setSize(2, 2)
+            ownerWindow = window
+        }
+        val popup = RoundedPopupMenu()
         val canvas = MenuCanvas(elements, p) { action ->
-            hide()
+            current?.let { runCatching { it.isVisible = false } }
             action?.invoke()
         }
-        val window = JWindow()
-        window.type = Window.Type.UTILITY
-        window.background = Color(0, 0, 0, 0)
-        window.isAlwaysOnTop = true
-        window.setFocusableWindowState(true)
-        window.contentPane.background = Color(0, 0, 0, 0)
-        window.contentPane.layout = BorderLayout()
-        window.contentPane.add(canvas, BorderLayout.CENTER)
-        window.pack()
-        window.setLocation(origin.x, origin.y)
-        val shownAt = System.currentTimeMillis()
-        window.addWindowFocusListener(object : WindowAdapter() {
-            override fun windowLostFocus(e: WindowEvent?) {
-                if (System.currentTimeMillis() - shownAt > 300) hide()
+        popup.add(canvas, BorderLayout.CENTER)
+        popup.addPopupMenuListener(object : PopupMenuListener {
+            override fun popupMenuWillBecomeVisible(e: PopupMenuEvent?) {}
+            override fun popupMenuWillBecomeInvisible(e: PopupMenuEvent?) {
+                if (current === popup) {
+                    current = null
+                    owner.isVisible = false
+                }
             }
+            override fun popupMenuCanceled(e: PopupMenuEvent?) {}
         })
-        window.isVisible = true
-        try {
-            window.toFront()
-            window.requestFocus()
-        } catch (_: Exception) {
-        }
-        current = window
+        owner.setLocation(origin.x, origin.y)
+        if (!owner.isVisible) owner.isVisible = true
+        popup.show(owner, 0, 0)
+        current = popup
     }
 
     private fun ellipsize(text: String, fm: FontMetrics, maxWidth: Int): String {
