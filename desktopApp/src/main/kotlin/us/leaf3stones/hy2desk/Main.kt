@@ -138,12 +138,21 @@ fun main(args: Array<String>) {
                     TrayIcon(loadTrayImage("tray-off.png"), "Hy2desk", null).also { icon ->
                         icon.isImageAutoSize = true
                         icon.addMouseListener(object : MouseAdapter() {
+                            private var lastMenuAt = 0L
+
+                            private fun openMenuOnce(e: MouseEvent) {
+                                val now = System.currentTimeMillis()
+                                if (now - lastMenuAt < 250) return
+                                lastMenuAt = now
+                                openTrayMenu(eventPoint(e))
+                            }
+
                             override fun mousePressed(e: MouseEvent) {
-                                if (e.isPopupTrigger) openTrayMenu(eventPoint(e))
+                                if (e.isPopupTrigger || e.button == MouseEvent.BUTTON3) openMenuOnce(e)
                             }
 
                             override fun mouseReleased(e: MouseEvent) {
-                                if (e.isPopupTrigger) openTrayMenu(eventPoint(e))
+                                if (e.isPopupTrigger) openMenuOnce(e)
                             }
 
                             override fun mouseClicked(e: MouseEvent) {
@@ -151,7 +160,7 @@ fun main(args: Array<String>) {
                                 if (e.button == MouseEvent.BUTTON1) {
                                     showMain()
                                 } else if (e.button == MouseEvent.BUTTON3) {
-                                    openTrayMenu(eventPoint(e))
+                                    openMenuOnce(e)
                                 }
                             }
                         })

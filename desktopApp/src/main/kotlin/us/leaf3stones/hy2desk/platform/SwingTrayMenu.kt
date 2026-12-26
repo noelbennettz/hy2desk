@@ -1,11 +1,8 @@
 package us.leaf3stones.hy2desk.platform
 
 import javax.swing.JComponent
-import javax.swing.JPopupMenu
 import javax.swing.JWindow
 import javax.swing.SwingUtilities
-import javax.swing.event.PopupMenuEvent
-import javax.swing.event.PopupMenuListener
 import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.i18n.Translator
@@ -20,16 +17,17 @@ import java.awt.Graphics2D
 import java.awt.GraphicsEnvironment
 import java.awt.Point
 import java.awt.RenderingHints
+import java.awt.Window
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 
 /**
- * The tray popup, painted as one Swing canvas inside a plain JPopupMenu. Using
- * standard Swing components inside a heavyweight popup gives reliable mouse
- * handling on every desktop (a custom Compose popup window swallowed clicks on
- * GNOME). The look follows the app mockup: a dark rounded card with a status
- * header, a highlighted connect/disconnect row, a profile submenu and hover
- * states.
+ * The tray popup: a small transparent JWindow painted on one canvas. Using a
+ * plain AWT window with a Swing mouse listener gives reliable clicks on every
+ * desktop, and per-pixel transparency lets the card have real rounded corners
+ * and a soft shadow like the app mockup.
  */
 object SwingTrayMenu {
     private const val MENU_WIDTH = 264
@@ -37,10 +35,11 @@ object SwingTrayMenu {
     private const val HEADER_H = 34
     private const val ITEM_H = 36
     private const val DIVIDER_H = 9
+    private const val MARGIN = 8
+    private const val RADIUS = 16
     private val busyColor = Color(0xF3, 0xB5, 0x62)
 
-    private var owner: JWindow? = null
-    private var current: JPopupMenu? = null
+    private var current: JWindow? = null
 
     private data class Palette(
         val bg: Color,
@@ -135,7 +134,7 @@ object SwingTrayMenu {
     ) {
         val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         val x = (anchor.x - MENU_WIDTH + 24).coerceIn(bounds.x + 4, bounds.x + bounds.width - MENU_WIDTH - 4)
-        val y = (anchor.y + 14).coerceIn(bounds.y + 4, bounds.y + bounds.height - 300)
+        val y = (anchor.y + 14).coerceIn(bounds.y + 4, bounds.y + bounds.height - 320)
         val actions = Actions(onConnect, onDisconnect, onSelectProfile, onOpen, onSettings, onQuit)
         SwingUtilities.invokeLater {
             showMain(Point(x, y), state, activeName, profiles, selectedId, s, Palette.of(theme), actions)
@@ -221,34 +220,40 @@ object SwingTrayMenu {
         showPopup(elements, p, origin)
     }
 
+    private fun hide() {
+        current?.let { window -> runCatching { window.isVisible = false; window.dispose() } }
+        current = null
+    }
+
     private fun showPopup(elements: List<Element>, p: Palette, origin: Point) {
-        current?.let { old -> runCatching { old.isVisible = false } }
-        val win = owner ?: JWindow().also { w ->
-            w.background = Color(0, 0, 0, 0)
-            w.isAlwaysOnTop = true
-            w.setSize(2, 2)
-            owner = w
+        hide()
+        val canvas = MenuCanvas(elements, p) { action ->
+            hide()
+            action?.invoke()
         }
-        val popup = JPopupMenu()
-        popup.isOpaque = false
-        popup.border = null
-        popup.layout = BorderLayout()
-        val canvas = MenuCanvas(popup, elements, p)
-        popup.add(canvas)
-        popup.addPopupMenuListener(object : PopupMenuListener {
-            override fun popupMenuWillBecomeVisible(e: PopupMenuEvent?) {}
-            override fun popupMenuWillBecomeInvisible(e: PopupMenuEvent?) {
-                if (current === popup) {
-                    current = null
-                    win.isVisible = false
-                }
+        val window = JWindow()
+        window.type = Window.Type.UTILITY
+        window.background = Color(0, 0, 0, 0)
+        window.isAlwaysOnTop = true
+        window.setFocusableWindowState(true)
+        window.contentPane.background = Color(0, 0, 0, 0)
+        window.contentPane.layout = BorderLayout()
+        window.contentPane.add(canvas, BorderLayout.CENTER)
+        window.pack()
+        window.setLocation(origin.x - MARGIN, origin.y - MARGIN)
+        val shownAt = System.currentTimeMillis()
+        window.addWindowFocusListener(object : WindowAdapter() {
+            override fun windowLostFocus(e: WindowEvent?) {
+                if (System.currentTimeMillis() - shownAt > 300) hide()
             }
-            override fun popupMenuCanceled(e: PopupMenuEvent?) {}
         })
-        win.setLocation(origin.x, origin.y)
-        if (!win.isVisible) win.isVisible = true
-        popup.show(win, 0, 0)
-        current = popup
+        window.isVisible = true
+        try {
+            window.toFront()
+            window.requestFocus()
+        } catch (_: Exception) {
+        }
+        current = window
     }
 
     private fun ellipsize(text: String, fm: FontMetrics, maxWidth: Int): String {
@@ -259,30 +264,29 @@ object SwingTrayMenu {
     }
 
     private class MenuCanvas(
-        private val popup: JPopupMenu,
         private val elements: List<Element>,
         private val p: Palette,
+        private val onClick: (action: (() -> Unit)?) -> Unit,
     ) : JComponent() {
         private val tops = IntArray(elements.size)
         private var hover = -1
         private val menuHeight: Int
+        private val cardWidth = MENU_WIDTH
+        private val cardHeight: Int
 
         init {
-            var y = PAD
+            var y = MARGIN + PAD
             elements.forEachIndexed { index, element ->
                 tops[index] = y
                 y += element.height
             }
-            menuHeight = y + PAD
-            preferredSize = Dimension(MENU_WIDTH, menuHeight)
+            menuHeight = y + PAD + MARGIN
+            cardHeight = menuHeight - MARGIN * 2
+            preferredSize = Dimension(MENU_WIDTH + MARGIN * 2, menuHeight)
             minimumSize = preferredSize
             maximumSize = preferredSize
             isOpaque = false
             addMouseListener(object : MouseAdapter() {
-                override fun mouseMoved(e: MouseEvent) {
-                    updateHover(e)
-                }
-
                 override fun mouseEntered(e: MouseEvent) {
                     updateHover(e)
                 }
@@ -300,9 +304,8 @@ object SwingTrayMenu {
                     if (index < 0) return
                     val row = elements[index] as? Element.Item ?: return
                     if (!row.enabled) return
-                    val action = row.action ?: return
-                    runCatching { popup.isVisible = false }
-                    action()
+                    if (row.action == null) return
+                    onClick(row.action)
                 }
             })
             addMouseMotionListener(object : java.awt.event.MouseMotionAdapter() {
@@ -343,10 +346,15 @@ object SwingTrayMenu {
             val g2 = g.create() as Graphics2D
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            // Soft shadow around the card; the window is per-pixel transparent.
+            g2.color = Color(0, 0, 0, 22)
+            g2.fillRoundRect(MARGIN - 2, MARGIN + 1, cardWidth + 4, cardHeight + 3, RADIUS + 6, RADIUS + 6)
+            g2.color = Color(0, 0, 0, 36)
+            g2.fillRoundRect(MARGIN, MARGIN + 2, cardWidth, cardHeight, RADIUS, RADIUS)
             g2.color = p.bg
-            g2.fillRoundRect(0, 0, width - 1, height - 1, 14, 14)
+            g2.fillRoundRect(MARGIN, MARGIN, cardWidth, cardHeight, RADIUS, RADIUS)
             g2.color = p.border
-            g2.drawRoundRect(0, 0, width - 1, height - 1, 14, 14)
+            g2.drawRoundRect(MARGIN, MARGIN, cardWidth - 1, cardHeight - 1, RADIUS, RADIUS)
             elements.forEachIndexed { index, element ->
                 val y = tops[index]
                 when (element) {
@@ -354,7 +362,7 @@ object SwingTrayMenu {
                     is Element.Divider -> {
                         g2.color = p.divider
                         val lineY = y + element.height / 2
-                        g2.drawLine(PAD + 4, lineY, width - PAD - 4, lineY)
+                        g2.drawLine(MARGIN + PAD + 4, lineY, MARGIN + cardWidth - PAD - 4, lineY)
                     }
                     is Element.Item -> paintItem(g2, element, y, index == hover)
                 }
@@ -363,16 +371,19 @@ object SwingTrayMenu {
         }
 
         private fun paintHeader(g2: Graphics2D, header: Element.Header, y: Int) {
+            val left = MARGIN + PAD
             g2.color = header.dot
-            g2.fillOval(PAD + 10, y + (HEADER_H - 8) / 2, 8, 8)
+            g2.fillOval(left + 10, y + (HEADER_H - 8) / 2, 8, 8)
             g2.font = Font(Font.SANS_SERIF, Font.BOLD, 13)
             g2.color = p.fg
             val fm = g2.fontMetrics
-            val text = ellipsize(header.text, fm, width - (PAD + 26) - 10)
-            g2.drawString(text, PAD + 26, y + (HEADER_H - fm.height) / 2 + fm.ascent)
+            val text = ellipsize(header.text, fm, cardWidth - PAD * 2 - 26 - 10)
+            g2.drawString(text, left + 26, y + (HEADER_H - fm.height) / 2 + fm.ascent)
         }
 
         private fun paintItem(g2: Graphics2D, item: Element.Item, y: Int, hovered: Boolean) {
+            val left = MARGIN + PAD
+            val innerWidth = cardWidth - PAD * 2
             val background = when {
                 !item.enabled -> null
                 item.highlighted -> p.hiBg
@@ -381,7 +392,7 @@ object SwingTrayMenu {
             }
             if (background != null) {
                 g2.color = background
-                g2.fillRoundRect(PAD, y + 1, width - PAD * 2, ITEM_H - 2, 8, 8)
+                g2.fillRoundRect(left, y + 1, innerWidth, ITEM_H - 2, 10, 10)
             }
             g2.font = Font(Font.SANS_SERIF, if (item.bold || item.highlighted) Font.BOLD else Font.PLAIN, 13)
             g2.color = when {
@@ -393,9 +404,9 @@ object SwingTrayMenu {
             val fm = g2.fontMetrics
             val baseline = y + (ITEM_H - fm.height) / 2 + fm.ascent
             val reserve = if (item.trailing != null) 18 else 0
-            g2.drawString(ellipsize(item.label, fm, width - PAD * 2 - 20 - reserve), PAD + 10, baseline)
+            g2.drawString(ellipsize(item.label, fm, innerWidth - 20 - reserve), left + 10, baseline)
             item.trailing?.let { trailing ->
-                g2.drawString(trailing, width - PAD - 10 - fm.stringWidth(trailing), baseline)
+                g2.drawString(trailing, left + innerWidth - 10 - fm.stringWidth(trailing), baseline)
             }
         }
     }
