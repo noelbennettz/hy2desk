@@ -125,8 +125,22 @@ object DeepLink {
                 }
                 "linux" -> {
                     val home = Path.of(System.getProperty("user.home"))
-                    val desktop = home.resolve(".local/share/applications/hy2desk.desktop")
-                    Files.createDirectories(desktop.parent)
+                    val dataHome = Path.of(
+                        System.getenv("XDG_DATA_HOME")?.takeIf { it.isNotBlank() }
+                            ?: home.resolve(".local/share").toString(),
+                    )
+                    val applications = dataHome.resolve("applications")
+                    val desktop = applications.resolve("hy2desk.desktop")
+                    Files.createDirectories(applications)
+                    // Put the app icon where the desktop entry can reference it
+                    // absolutely. GNOME Shell matches the window to this entry
+                    // through StartupWMClass, which is AWT's WM_CLASS (the main
+                    // class name) for Compose windows.
+                    val iconPath = dataHome.resolve("icons/hy2desk.png")
+                    Files.createDirectories(iconPath.parent)
+                    DeepLink::class.java.getResourceAsStream("/icons/icon.png")?.use { input ->
+                        Files.write(iconPath, input.readBytes())
+                    }
                     Files.writeString(
                         desktop,
                         """
@@ -135,10 +149,12 @@ object DeepLink {
                         Name=hy2desk
                         Comment=A simple Hysteria 2 client
                         Exec="${exe.replace("\"", "\\\"")}" %u
+                        Icon=$iconPath
                         Terminal=false
                         Categories=Network;
                         MimeType=x-scheme-handler/hysteria2;x-scheme-handler/hy2;
-                        StartupWMClass=hy2desk
+                        StartupWMClass=us-leaf3stones-hy2desk-MainKt
+                        StartupNotify=true
                         """.trimIndent() + "\n",
                     )
                     val xdg = SystemProxy.onPath("xdg-mime") ?: return
@@ -146,7 +162,7 @@ object DeepLink {
                         SystemProxy.exec(xdg, "default", "hy2desk.desktop", "x-scheme-handler/$scheme")
                     }
                     SystemProxy.onPath("update-desktop-database")?.let { upd ->
-                        SystemProxy.exec(upd, home.resolve(".local/share/applications").toString())
+                        SystemProxy.exec(upd, applications.toString())
                     }
                 }
                 else -> {
@@ -221,5 +237,21 @@ class SingleInstance(private val lockFile: Path = AppPaths.instanceLockFile) {
                 emptyList()
             }
         }
+
+        /** A second launch without a link just asks the first instance to show its window. */
+        fun signalPrimaryShow() {
+            try {
+                Files.writeString(
+                    AppPaths.pendingLinkFile,
+                    SHOW_SENTINEL + "\n",
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND,
+                )
+            } catch (e: Exception) {
+                AppPaths.log("could not signal primary instance: ${e.message}")
+            }
+        }
+
+        const val SHOW_SENTINEL = "__hy2desk_show__"
     }
 }

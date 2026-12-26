@@ -1,6 +1,7 @@
 package us.leaf3stones.hy2desk.core
 
 import kotlin.concurrent.thread
+import us.leaf3stones.hy2desk.AppPaths
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -83,6 +84,33 @@ class CoreProcess(private val binary: Path) {
 
     companion object {
         private const val LOOPBACK = "127.0.0.1"
+
+        /**
+         * A core left running by a force-quit or crash of an older instance has
+         * our session file on its command line. Stop those before starting a new
+         * one so orphaned cores do not pile up across restarts.
+         */
+        fun killOrphanCores() {
+            try {
+                val marker = AppPaths.sessionDir.toString()
+                val self = ProcessHandle.current().pid()
+                var killed = 0
+                ProcessHandle.allProcesses().forEach { handle ->
+                    if (handle.pid() == self) return@forEach
+                    val cmd = handle.info().commandLine().orElse("")
+                    val cmdLower = cmd.lowercase()
+                    val looksLikeCore = cmdLower.contains("hysteria") &&
+                        (cmd.contains(marker) || cmdLower.contains("session.yaml"))
+                    if (looksLikeCore && handle.isAlive) {
+                        handle.destroy()
+                        killed++
+                    }
+                }
+                if (killed > 0) AppPaths.log("stopped $killed orphan core process(es)")
+            } catch (e: Exception) {
+                AppPaths.log("orphan core cleanup failed: ${e.message}")
+            }
+        }
 
         /** Wait until something accepts TCP connections on loopback:[port]. */
         fun awaitListening(port: Int, timeoutMs: Long = 10_000, alive: () -> Boolean = { true }): Boolean {

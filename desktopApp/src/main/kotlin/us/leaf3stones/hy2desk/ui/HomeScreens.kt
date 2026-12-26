@@ -266,8 +266,8 @@ fun HomeScreen(
                 onClick = { vm.toggleConnection() },
                 enabled = profiles.isNotEmpty(),
                 shape = RoundedCornerShape(20.dp),
-                color = colors.primaryContainer,
-                contentColor = colors.onPrimaryContainer,
+                color = if (connected) colors.primaryContainer else colors.surfaceVariant,
+                contentColor = if (connected) colors.primary else colors.onSurfaceVariant,
                 modifier = Modifier.size(64.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {

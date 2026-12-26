@@ -30,12 +30,25 @@ fun main(args: Array<String>) {
     if (args.contains("--self-test")) {
         kotlin.system.exitProcess(SelfTest.run())
     }
+    // Make GNOME match the .desktop entry (StartupWMClass=hy2desk) and its icon.
+    // AWT defaults WM_CLASS to the main class name, which matches nothing.
+    if (AppPaths.os == "linux") {
+        try {
+            val toolkit = Class.forName("sun.awt.X11.XToolkit")
+            val field = toolkit.getDeclaredField("awtAppClassName")
+            field.isAccessible = true
+            field.set(null, "hy2desk")
+        } catch (e: Throwable) {
+            AppPaths.log("could not set X11 WM class: ${e.message}")
+        }
+    }
     val initialLink = args.firstOrNull {
         it.startsWith("hysteria2://", ignoreCase = true) || it.startsWith("hy2://", ignoreCase = true)
     }
     val instance = SingleInstance()
     if (!instance.tryAcquire()) {
         if (initialLink != null) SingleInstance.sendLinkToPrimary(initialLink)
+        else SingleInstance.signalPrimaryShow()
         return
     }
 
@@ -73,6 +86,9 @@ fun main(args: Array<String>) {
             vm.incomingLink.collect { link ->
                 if (link != null) windowVisible = true
             }
+        }
+        LaunchedEffect(Unit) {
+            vm.showWindowRequests.collect { windowVisible = true }
         }
 
         Window(

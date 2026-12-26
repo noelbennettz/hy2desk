@@ -121,10 +121,17 @@ set manually.
   desktop) opens the window.
 - Closing the window hides it to the tray (*Close window to tray*, on by
   default). Desktops without a system tray (some Linux environments) disable
-  the option and quit on window close instead.
+  the option and quit on window close instead. GNOME Shell does not display
+  Java/AWT tray icons: hy2desk still hides to tray there, but launching it again
+  brings the window back (and *Close window to tray* can be turned off).
 - Only one instance runs. A second launch hands its `hysteria2://` argument to
   the first instance through `pending-link.txt` and exits; opening a link while
   the window is hidden brings it back with the Add a server dialog prefilled.
+  A second launch without a link asks the first instance to show its window.
+- On Linux, the first launch from the packaged app also writes a per-user
+  `.desktop` entry (`~/.local/share/applications/hy2desk.desktop`) with the app
+  icon and `StartupWMClass` so GNOME assigns the window its icon, and registers
+  the `hysteria2` / `hy2` URL schemes.
 - Opening a link imports nothing until you press **Import** in the dialog.
 - *Start on login* writes a per-user entry: Windows `HKCU\...\Run`, a macOS
   LaunchAgent (`us.leaf3stones.hy2desk.plist`), or an XDG autostart file on
@@ -471,9 +478,11 @@ a hand-edited profile, or a missing binary are the common causes.
 the actual address in Settings (and uses it for the system proxy). Nothing needs
 to be configured.
 
-**No tray icon on Linux.** Some desktops (and GNOME without an AppIndicator
-extension) do not show a system tray. Settings disables *Close window to tray*
-and closing the window quits the app; the app itself works normally.
+**No tray icon on Linux.** GNOME Shell does not display Java/AWT tray icons
+(StatusNotifierItem support in the AppIndicator extension covers native
+StatusNotifierItem apps, not AWT's tray). The tray still works on Windows, macOS
+and Linux desktops that embed AWT tray icons. On GNOME, launch hy2desk again to
+bring a hidden window back, or turn off *Close window to tray* in Settings.
 
 **Where are my profiles and settings?** In the per-user config directory listed
 in [How it works](#how-it-works): `profiles.json`, `settings.json`,

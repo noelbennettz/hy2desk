@@ -123,6 +123,9 @@ class AppViewModel(
     private val _openSettingsRequests = MutableStateFlow(0)
     val openSettingsRequests: StateFlow<Int> = _openSettingsRequests.asStateFlow()
 
+    private val _showWindowRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val showWindowRequests = _showWindowRequests.asSharedFlow()
+
     fun requestOpenSettings() {
         _openSettingsRequests.update { it + 1 }
     }
@@ -152,6 +155,7 @@ class AppViewModel(
         // Restore anything a crashed or force-quit previous run left behind.
         val repaired = proxyManager.repairStale()
         if (repaired) AppPaths.log("restored stale system proxy on startup")
+        CoreProcess.killOrphanCores()
 
         if (loadedSettings.autostart && Autostart.supported && !Autostart.isEnabled()) {
             Autostart.set(true)
@@ -160,8 +164,13 @@ class AppViewModel(
 
         pendingJob = scope.launch {
             while (isActive) {
-                val links = SingleInstance.takePendingLinks()
-                if (links.isNotEmpty()) _incomingLink.value = links.first()
+                for (item in SingleInstance.takePendingLinks()) {
+                    if (item == SingleInstance.SHOW_SENTINEL) {
+                        _showWindowRequests.tryEmit(Unit)
+                    } else {
+                        _incomingLink.value = item
+                    }
+                }
                 delay(600)
             }
         }
