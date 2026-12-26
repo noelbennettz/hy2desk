@@ -35,7 +35,6 @@ object SwingTrayMenu {
     private const val HEADER_H = 34
     private const val ITEM_H = 36
     private const val DIVIDER_H = 9
-    private const val MARGIN = 8
     private const val RADIUS = 16
     private val busyColor = Color(0xF3, 0xB5, 0x62)
 
@@ -240,7 +239,7 @@ object SwingTrayMenu {
         window.contentPane.layout = BorderLayout()
         window.contentPane.add(canvas, BorderLayout.CENTER)
         window.pack()
-        window.setLocation(origin.x - MARGIN, origin.y - MARGIN)
+        window.setLocation(origin.x, origin.y)
         val shownAt = System.currentTimeMillis()
         window.addWindowFocusListener(object : WindowAdapter() {
             override fun windowLostFocus(e: WindowEvent?) {
@@ -270,19 +269,16 @@ object SwingTrayMenu {
     ) : JComponent() {
         private val tops = IntArray(elements.size)
         private var hover = -1
-        private val menuHeight: Int
-        private val cardWidth = MENU_WIDTH
         private val cardHeight: Int
 
         init {
-            var y = MARGIN + PAD
+            var y = PAD
             elements.forEachIndexed { index, element ->
                 tops[index] = y
                 y += element.height
             }
-            menuHeight = y + PAD + MARGIN
-            cardHeight = menuHeight - MARGIN * 2
-            preferredSize = Dimension(MENU_WIDTH + MARGIN * 2, menuHeight)
+            cardHeight = y + PAD
+            preferredSize = Dimension(MENU_WIDTH, cardHeight)
             minimumSize = preferredSize
             maximumSize = preferredSize
             isOpaque = false
@@ -291,11 +287,8 @@ object SwingTrayMenu {
                     updateHover(e)
                 }
 
-                override fun mouseExited(e: MouseEvent) {
-                    if (hover != -1) {
-                        hover = -1
-                        repaint()
-                    }
+                override fun mouseExited(e: MouseEvent?) {
+                    setHover(-1)
                 }
 
                 override fun mouseClicked(e: MouseEvent) {
@@ -328,41 +321,49 @@ object SwingTrayMenu {
         }
 
         private fun updateHover(e: MouseEvent) {
-            val index = rowAt(e.y)
-            if (index != hover) {
-                hover = index
-                val row = elements.getOrNull(index) as? Element.Item
-                val overClickable = row != null && row.enabled && row.action != null
-                cursor = if (overClickable) {
-                    Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                } else {
-                    Cursor.getDefaultCursor()
-                }
-                repaint()
+            setHover(rowAt(e.y))
+        }
+
+        private fun setHover(index: Int) {
+            if (index == hover) return
+            val previous = hover
+            hover = index
+            // Repaint only the two rows whose highlight changed.
+            if (previous >= 0) repaintRow(previous)
+            if (index >= 0) repaintRow(index)
+            val row = elements.getOrNull(index) as? Element.Item
+            val overClickable = row != null && row.enabled && row.action != null
+            cursor = if (overClickable) {
+                Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+            } else {
+                Cursor.getDefaultCursor()
             }
+        }
+
+        private fun repaintRow(index: Int) {
+            repaint(0, tops[index], MENU_WIDTH, elements[index].height)
         }
 
         override fun paintComponent(g: Graphics) {
             val g2 = g.create() as Graphics2D
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-            // Soft shadow around the card; the window is per-pixel transparent.
-            g2.color = Color(0, 0, 0, 22)
-            g2.fillRoundRect(MARGIN - 2, MARGIN + 1, cardWidth + 4, cardHeight + 3, RADIUS + 6, RADIUS + 6)
-            g2.color = Color(0, 0, 0, 36)
-            g2.fillRoundRect(MARGIN, MARGIN + 2, cardWidth, cardHeight, RADIUS, RADIUS)
+            val clip = g2.clipBounds
+            // Round card only; no shadow, corners stay transparent.
             g2.color = p.bg
-            g2.fillRoundRect(MARGIN, MARGIN, cardWidth, cardHeight, RADIUS, RADIUS)
+            g2.fillRoundRect(0, 0, width - 1, height - 1, RADIUS, RADIUS)
             g2.color = p.border
-            g2.drawRoundRect(MARGIN, MARGIN, cardWidth - 1, cardHeight - 1, RADIUS, RADIUS)
+            g2.drawRoundRect(0, 0, width - 1, height - 1, RADIUS, RADIUS)
             elements.forEachIndexed { index, element ->
                 val y = tops[index]
+                val bottom = y + element.height
+                if (clip != null && (bottom < clip.y || y > clip.y + clip.height)) return@forEachIndexed
                 when (element) {
                     is Element.Header -> paintHeader(g2, element, y)
                     is Element.Divider -> {
                         g2.color = p.divider
                         val lineY = y + element.height / 2
-                        g2.drawLine(MARGIN + PAD + 4, lineY, MARGIN + cardWidth - PAD - 4, lineY)
+                        g2.drawLine(PAD + 4, lineY, MENU_WIDTH - PAD - 4, lineY)
                     }
                     is Element.Item -> paintItem(g2, element, y, index == hover)
                 }
@@ -371,19 +372,17 @@ object SwingTrayMenu {
         }
 
         private fun paintHeader(g2: Graphics2D, header: Element.Header, y: Int) {
-            val left = MARGIN + PAD
             g2.color = header.dot
-            g2.fillOval(left + 10, y + (HEADER_H - 8) / 2, 8, 8)
+            g2.fillOval(PAD + 10, y + (HEADER_H - 8) / 2, 8, 8)
             g2.font = Font(Font.SANS_SERIF, Font.BOLD, 13)
             g2.color = p.fg
             val fm = g2.fontMetrics
-            val text = ellipsize(header.text, fm, cardWidth - PAD * 2 - 26 - 10)
-            g2.drawString(text, left + 26, y + (HEADER_H - fm.height) / 2 + fm.ascent)
+            val text = ellipsize(header.text, fm, MENU_WIDTH - PAD * 2 - 26 - 10)
+            g2.drawString(text, PAD + 26, y + (HEADER_H - fm.height) / 2 + fm.ascent)
         }
 
         private fun paintItem(g2: Graphics2D, item: Element.Item, y: Int, hovered: Boolean) {
-            val left = MARGIN + PAD
-            val innerWidth = cardWidth - PAD * 2
+            val innerWidth = MENU_WIDTH - PAD * 2
             val background = when {
                 !item.enabled -> null
                 item.highlighted -> p.hiBg
@@ -392,7 +391,7 @@ object SwingTrayMenu {
             }
             if (background != null) {
                 g2.color = background
-                g2.fillRoundRect(left, y + 1, innerWidth, ITEM_H - 2, 10, 10)
+                g2.fillRoundRect(PAD, y + 1, innerWidth, ITEM_H - 2, 10, 10)
             }
             g2.font = Font(Font.SANS_SERIF, if (item.bold || item.highlighted) Font.BOLD else Font.PLAIN, 13)
             g2.color = when {
@@ -404,9 +403,9 @@ object SwingTrayMenu {
             val fm = g2.fontMetrics
             val baseline = y + (ITEM_H - fm.height) / 2 + fm.ascent
             val reserve = if (item.trailing != null) 18 else 0
-            g2.drawString(ellipsize(item.label, fm, innerWidth - 20 - reserve), left + 10, baseline)
+            g2.drawString(ellipsize(item.label, fm, innerWidth - 20 - reserve), PAD + 10, baseline)
             item.trailing?.let { trailing ->
-                g2.drawString(trailing, left + innerWidth - 10 - fm.stringWidth(trailing), baseline)
+                g2.drawString(trailing, PAD + innerWidth - 10 - fm.stringWidth(trailing), baseline)
             }
         }
     }
