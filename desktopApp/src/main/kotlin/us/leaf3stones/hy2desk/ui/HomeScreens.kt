@@ -43,12 +43,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import us.leaf3stones.hy2desk.AppViewModel
 import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.CoreProblem
@@ -468,15 +471,33 @@ fun AddProfileDialog(
     val clipboard = LocalClipboardManager.current
     var text by remember(prefill) { mutableStateOf(prefill) }
     var errorKey by remember { mutableStateOf<String?>(null) }
+    val colors = MaterialTheme.colorScheme
+    val fieldTextStyle = TextStyle(
+        fontFamily = FontFamily.Monospace,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    )
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        modifier = Modifier.width(420.dp),
-        title = { Text(s["add_title"], fontWeight = FontWeight.SemiBold) },
-        text = {
-            Column {
-                Text(s["add_from_link_summary"], color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                Spacer(Modifier.height(14.dp))
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.width(420.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surfaceContainerHigh,
+            shadowElevation = 12.dp,
+        ) {
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 22.dp)) {
+                Text(s["add_title"], fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    s["add_from_link_summary"],
+                    color = colors.onSurfaceVariant,
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                )
+                Spacer(Modifier.height(16.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = {
@@ -484,14 +505,20 @@ fun AddProfileDialog(
                         errorKey = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(s["link_hint"], fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            s["link_hint"],
+                            style = fieldTextStyle.copy(color = colors.onSurfaceVariant.copy(alpha = 0.65f)),
+                        )
+                    },
                     isError = errorKey != null,
+                    singleLine = false,
                     minLines = 2,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    textStyle = fieldTextStyle,
                 )
                 errorKey?.let { key ->
                     Spacer(Modifier.height(6.dp))
-                    Text(s[key], color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                    Text(s[key], color = colors.error, fontSize = 12.5.sp)
                 }
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -507,13 +534,19 @@ fun AddProfileDialog(
                     }) { Text(s["paste_clipboard"], fontSize = 13.sp) }
                     TextButton(onClick = onManual) { Text(s["manual_input"], fontSize = 13.sp) }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) { Text(s["cancel"]) }
+                    Spacer(Modifier.width(8.dp))
+                    Button(onClick = {
+                        if (onImport(text)) onDismiss() else errorKey = "import_invalid"
+                    }) { Text(s["import"]) }
+                }
             }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (onImport(text)) onDismiss() else errorKey = "import_invalid"
-            }) { Text(s["import"]) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(s["cancel"]) } },
-    )
+        }
+    }
 }

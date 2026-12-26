@@ -1,9 +1,5 @@
 package us.leaf3stones.hy2desk
 
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -13,11 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import javax.imageio.ImageIO
@@ -25,11 +18,9 @@ import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.i18n.Translator
 import us.leaf3stones.hy2desk.platform.SingleInstance
+import us.leaf3stones.hy2desk.platform.SwingTrayMenu
 import us.leaf3stones.hy2desk.ui.App
-import us.leaf3stones.hy2desk.ui.Hy2DeskTheme
-import us.leaf3stones.hy2desk.ui.TrayMenuContent
 import java.awt.Dimension
-import java.awt.GraphicsEnvironment
 import java.awt.Image
 import java.awt.MouseInfo
 import java.awt.Point
@@ -92,16 +83,12 @@ fun main(args: Array<String>) {
         val vm = remember { AppViewModel(initialLink = initialLink, traySupported = trayAvailable) }
         var windowVisible by remember { mutableStateOf(true) }
         var appWindow by remember { mutableStateOf<java.awt.Window?>(null) }
-        var trayMenuVisible by remember { mutableStateOf(false) }
-        var trayMenuSubmenu by remember { mutableStateOf(false) }
-        var trayMenuPos by remember { mutableStateOf(DpOffset(0.dp, 0.dp)) }
         val windowState = rememberWindowState(width = 430.dp, height = 680.dp)
         val appIcon = painterResource("icons/app-icon.png")
 
         val settings by vm.settings.collectAsState()
         val state by vm.tunnelState.collectAsState()
         val profiles by vm.profiles.collectAsState()
-        val selectedId by vm.selectedId.collectAsState()
         val activeId by vm.activeProfileId.collectAsState()
         val s = remember(settings.language) { Translator(Strings.resolve(settings.language)) }
 
@@ -115,20 +102,32 @@ fun main(args: Array<String>) {
             }
         }
 
-        fun openTrayMenu(point: Point) {
-            val bounds = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-            val menuWidth = 264
-            val x = (point.x - menuWidth + 24).coerceIn(bounds.x + 6, bounds.x + bounds.width - menuWidth - 6)
-            val y = (point.y + 14).coerceIn(bounds.y + 6, bounds.y + bounds.height - 420)
-            trayMenuPos = DpOffset(x.dp, y.dp)
-            trayMenuSubmenu = false
-            trayMenuVisible = true
-        }
-
         fun quit() {
             vm.shutdown()
             instance.release()
             exitApplication()
+        }
+
+        fun openTrayMenu(point: Point) {
+            val currentSettings = vm.settings.value
+            val translator = Translator(Strings.resolve(currentSettings.language))
+            val currentProfiles = vm.profiles.value
+            val activeName = currentProfiles.firstOrNull { it.id == vm.activeProfileId.value }?.name.orEmpty()
+            SwingTrayMenu.showForTray(
+                anchor = point,
+                state = vm.tunnelState.value,
+                activeName = activeName,
+                profiles = currentProfiles,
+                selectedId = vm.selectedId.value,
+                s = translator,
+                theme = currentSettings.theme,
+                onConnect = { vm.connect() },
+                onDisconnect = { vm.disconnect() },
+                onSelectProfile = { id -> vm.selectProfile(id) },
+                onOpen = { showMain() },
+                onSettings = { showMain(openSettings = true) },
+                onQuit = { quit() },
+            )
         }
 
         val trayIcon: TrayIcon? = remember {
@@ -207,7 +206,6 @@ fun main(args: Array<String>) {
 
         Window(
             onCloseRequest = {
-                trayMenuVisible = false
                 if (vm.settings.value.closeToTray && trayAvailable) {
                     windowVisible = false
                 } else {
@@ -224,90 +222,6 @@ fun main(args: Array<String>) {
             }
             SideEffect { appWindow = window }
             App(vm)
-        }
-
-        if (trayMenuVisible) {
-            val menuHeight = if (trayMenuSubmenu) {
-                (70 + profiles.size.coerceAtMost(8) * 37).coerceIn(130, 420).dp
-            } else {
-                272.dp
-            }
-            val trayMenuState = rememberWindowState(
-                size = DpSize(264.dp, menuHeight),
-                position = WindowPosition(trayMenuPos.x, trayMenuPos.y),
-            )
-            LaunchedEffect(menuHeight, trayMenuPos) {
-                trayMenuState.size = DpSize(264.dp, menuHeight)
-                trayMenuState.position = WindowPosition(trayMenuPos.x, trayMenuPos.y)
-            }
-            Window(
-                onCloseRequest = { trayMenuVisible = false },
-                visible = true,
-                state = trayMenuState,
-                undecorated = true,
-                transparent = true,
-                alwaysOnTop = true,
-                resizable = false,
-                focusable = true,
-                title = "Hy2desk menu",
-            ) {
-                val shownAt = remember { System.currentTimeMillis() }
-                LaunchedEffect(Unit) {
-                    try {
-                        window.background = java.awt.Color(0, 0, 0, 0)
-                        window.toFront()
-                        window.requestFocus()
-                    } catch (_: Exception) {
-                    }
-                }
-                DisposableEffect(window) {
-                    val listener = object : java.awt.event.WindowAdapter() {
-                        override fun windowLostFocus(e: java.awt.event.WindowEvent?) {
-                            // Ignore the focus bounce while the popup is being mapped.
-                            if (System.currentTimeMillis() - shownAt > 250) trayMenuVisible = false
-                        }
-                    }
-                    window.addWindowFocusListener(listener)
-                    onDispose { window.removeWindowFocusListener(listener) }
-                }
-                Hy2DeskTheme(settings.theme) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                        TrayMenuContent(
-                            state = state,
-                            activeName = profiles.firstOrNull { it.id == activeId }?.name.orEmpty(),
-                            profiles = profiles,
-                            selectedId = selectedId,
-                            submenu = trayMenuSubmenu,
-                            onSubmenu = { trayMenuSubmenu = it },
-                            s = s,
-                            onConnect = {
-                                trayMenuVisible = false
-                                vm.connect()
-                            },
-                            onDisconnect = {
-                                trayMenuVisible = false
-                                vm.disconnect()
-                            },
-                            onSelectProfile = { id ->
-                                trayMenuVisible = false
-                                vm.selectProfile(id)
-                            },
-                            onOpen = {
-                                trayMenuVisible = false
-                                showMain()
-                            },
-                            onSettings = {
-                                trayMenuVisible = false
-                                showMain(openSettings = true)
-                            },
-                            onQuit = {
-                                trayMenuVisible = false
-                                quit()
-                            },
-                        )
-                    }
-                }
-            }
         }
     }
 }
