@@ -206,6 +206,14 @@ object SystemProxy {
                         ok = exec(NETWORKSETUP, prefix, s, p.server, p.port).code == 0 && ok
                         ok = exec(NETWORKSETUP, state, s, "on").code == 0 && ok
                     } else {
+                        // -setwebproxy implicitly enables the proxy, so put the
+                        // original address/port back first (or clear it when the
+                        // service had none) and only then switch the state off.
+                        when {
+                            p.server.isBlank() -> exec(NETWORKSETUP, prefix, s, "", "")
+                            p.server == "0.0.0.0" && p.port == "0" -> exec(NETWORKSETUP, prefix, s, p.server, p.port)
+                            else -> exec(NETWORKSETUP, prefix, s, p.server, p.port)
+                        }
                         ok = exec(NETWORKSETUP, state, s, "off").code == 0 && ok
                     }
                 }

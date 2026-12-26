@@ -68,7 +68,12 @@ object SelfTest {
                     false
                 }
                 val after = SystemProxy.capture()
-                check("system proxy restore", restored && after == before)
+                val same = restored && after == before
+                check("system proxy restore", same)
+                if (!same) {
+                    println("before: $before")
+                    println("after:  $after")
+                }
             }
         } else {
             println("SKIP system proxy: not supported on this desktop")
