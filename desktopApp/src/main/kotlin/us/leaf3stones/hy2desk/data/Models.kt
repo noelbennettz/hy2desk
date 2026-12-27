@@ -36,6 +36,8 @@ data class Settings(
     val autoSystemProxy: Boolean = true,
     val autostart: Boolean = false,
     val closeToTray: Boolean = true,
+    /** Connect to the last selected profile when the app starts (normal launch only). */
+    val autoConnectOnLaunch: Boolean = true,
     val selectedProfileId: String? = null,
     val window: WindowBounds? = null,
 )

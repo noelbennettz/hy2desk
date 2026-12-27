@@ -92,6 +92,8 @@
  "section_general": "一般",
  "autostart": "開機時自動啟動",
  "autostart_failed": "無法變更開機自啟設定",
+ "auto_connect_on_launch": "開啟時自動連線",
+ "auto_connect_on_launch_summary": "開啟 App 時使用上次選定的設定檔連線",
  "close_to_tray": "關閉視窗時縮到托盤",
  "close_to_tray_unavailable": "此桌面環境沒有系統托盤，關閉視窗時 App 會直接結束。",
  "diagnostics": "核心診斷與匯出日誌",

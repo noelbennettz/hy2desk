@@ -27,6 +27,7 @@ class StoresTest {
         assertFalse(settings.liveTraffic)
         assertFalse(settings.autoTestLatency)
         assertTrue(settings.autoSystemProxy)
+        assertTrue(settings.autoConnectOnLaunch)
         assertFalse(settings.autostart)
         assertTrue(settings.closeToTray)
         assertEquals("system", settings.theme)
@@ -53,7 +54,7 @@ class StoresTest {
         val settings = Settings(
             showAddress = true, liveTraffic = true, autoTestLatency = true, theme = "light",
             language = "zh-TW", autoSystemProxy = false, autostart = true, closeToTray = false,
-            selectedProfileId = "id-2",
+            autoConnectOnLaunch = false, selectedProfileId = "id-2",
             window = WindowBounds(x = 120, y = 80, width = 460, height = 640, positionSaved = false),
         )
         val settingsStore = SettingsStore(dir.resolve("settings.json"))
@@ -74,6 +75,14 @@ class StoresTest {
         assertEquals(snapshot, state.load())
         state.clear()
         assertNull(state.load())
+    }
+
+    @Test
+    fun `launch auto-connect uses the selected profile only on a normal launch`() {
+        assertTrue(shouldAutoConnectOnLaunch(null, Settings(), "profile-1"))
+        assertFalse(shouldAutoConnectOnLaunch(null, Settings(), null))
+        assertFalse(shouldAutoConnectOnLaunch(null, Settings(autoConnectOnLaunch = false), "profile-1"))
+        assertFalse(shouldAutoConnectOnLaunch("hysteria2://example", Settings(), "profile-1"))
     }
 
     @Test

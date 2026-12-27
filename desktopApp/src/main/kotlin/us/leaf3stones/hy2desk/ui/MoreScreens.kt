@@ -345,6 +345,11 @@ fun SettingsScreen(
             SectionHeader(s["section_general"])
             Group {
                 SwitchRow(
+                    s["auto_connect_on_launch"], s["auto_connect_on_launch_summary"],
+                    settings.autoConnectOnLaunch, vm::setAutoConnectOnLaunch,
+                )
+                RowDivider()
+                SwitchRow(
                     s["autostart"], null,
                     settings.autostart, vm::setAutostart,
                     enabled = Autostart.supported,

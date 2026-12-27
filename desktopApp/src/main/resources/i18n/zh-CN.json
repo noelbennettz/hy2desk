@@ -92,6 +92,8 @@
  "section_general": "常规",
  "autostart": "开机自动启动",
  "autostart_failed": "无法更改开机自启设置",
+ "auto_connect_on_launch": "启动时自动连接",
+ "auto_connect_on_launch_summary": "打开应用时使用上次选择的配置文件连接",
  "close_to_tray": "关闭窗口时最小化到托盘",
  "close_to_tray_unavailable": "此桌面环境没有系统托盘，关闭窗口时应用会直接退出。",
  "diagnostics": "核心诊断与导出日志",

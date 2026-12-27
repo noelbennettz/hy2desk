@@ -92,6 +92,8 @@
  "section_general": "General",
  "autostart": "Start on login",
  "autostart_failed": "Could not change the login item",
+ "auto_connect_on_launch": "Conectar automáticamente al iniciar",
+ "auto_connect_on_launch_summary": "Usar el último perfil seleccionado al abrir la aplicación",
  "close_to_tray": "Close window to tray",
  "close_to_tray_unavailable": "This desktop does not provide a system tray, so the app quits when the window closes.",
  "diagnostics": "Diagnóstico",

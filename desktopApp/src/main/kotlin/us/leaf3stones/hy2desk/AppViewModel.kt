@@ -53,6 +53,10 @@ import java.util.zip.ZipOutputStream
 
 private const val MAX_CORE_LOG_BYTES = 1_000_000L
 
+/** Start a normal launch connected to the remembered profile (not with a link). */
+internal fun shouldAutoConnectOnLaunch(initialLink: String?, settings: Settings, selectedId: String?): Boolean =
+    initialLink == null && settings.autoConnectOnLaunch && selectedId != null
+
 data class Ports(val http: Int = 8080, val socks: Int = 1080)
 
 data class UiNotification(val title: String, val message: String, val error: Boolean = true)
@@ -187,6 +191,11 @@ class AppViewModel(
 
         if (initialLink != null) _incomingLink.value = initialLink
         if (loadedSettings.autoTestLatency) scope.launch { autoTestPending() }
+        // A cold start with a share link opens the import dialog instead of
+        // silently bringing up the previous session.
+        if (shouldAutoConnectOnLaunch(initialLink, loadedSettings, _selectedId.value)) {
+            connect(_selectedId.value)
+        }
 
         // Logout or shutdown should still restore the proxy and stop the core.
         Runtime.getRuntime().addShutdownHook(Thread({ shutdown() }, "hy2desk-shutdown"))
@@ -378,6 +387,9 @@ class AppViewModel(
         }
         persistSettings(_settings.value.copy(autostart = enabled))
     }
+
+    fun setAutoConnectOnLaunch(enabled: Boolean) =
+        persistSettings(_settings.value.copy(autoConnectOnLaunch = enabled))
 
     fun setAutoSystemProxy(enabled: Boolean) {
         persistSettings(_settings.value.copy(autoSystemProxy = enabled))

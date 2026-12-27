@@ -62,7 +62,10 @@ up in the accent colour while connecting or connected, matching Hy2droid.
 **Connection.** Pressing the power button starts the bundled Hysteria core with
 a generated YAML (`lazy: true`, same layout as Hy2droid), waits for its local
 listeners, marks the app Connected and points the system HTTP proxy at the
-counting relay. The QUIC handshake itself happens on the first request, so
+counting relay. On a normal launch, with *Connect automatically on launch*
+enabled (on by default), Hy2desk starts that same sequence for the last selected
+profile immediately; opening a `hysteria2://` / `hy2://` link skips auto-connect
+and opens the Add a server dialog instead. The QUIC handshake itself happens on the first request, so
 "Connected" means "the core is ready". Core output is watched while connected:
 
 - `connected to server` clears any earlier hint;
@@ -198,6 +201,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 | System proxy | Set system proxy automatically | On | Snapshot, apply and restore the system proxy as described above |
 | System proxy | HTTP proxy | `127.0.0.1:8080` | Actual port in use + copy button; read-only |
 | System proxy | SOCKS5 | `127.0.0.1:1080` | Actual port in use + copy button; read-only |
+| General | Connect automatically on launch | On | Connect to the last selected profile when the app opens; skipped when launched with a share link |
 | General | Start on login | Off | Per-user login item (packaged app only) |
 | General | Close window to tray | On | Hide to tray instead of quitting (disabled when there is no tray) |
 | General | Core diagnostics and log export | — | Opens the Diagnostics screen |
