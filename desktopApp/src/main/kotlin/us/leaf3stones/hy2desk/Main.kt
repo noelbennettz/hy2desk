@@ -23,15 +23,19 @@ import us.leaf3stones.hy2desk.data.WindowBounds
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.i18n.Translator
 import us.leaf3stones.hy2desk.platform.DeepLink
+import us.leaf3stones.hy2desk.platform.GtkTrayMenu
 import us.leaf3stones.hy2desk.platform.Notifier
 import us.leaf3stones.hy2desk.platform.SingleInstance
 import us.leaf3stones.hy2desk.platform.TrayCommand
+import us.leaf3stones.hy2desk.platform.TrayEntry
 import us.leaf3stones.hy2desk.platform.TrayMenu
 import us.leaf3stones.hy2desk.platform.TraySupport
 import us.leaf3stones.hy2desk.ui.App
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Image
+import java.awt.MouseInfo
+import java.awt.Point
 import java.awt.Rectangle
 import java.awt.SystemTray
 import java.awt.TrayIcon
@@ -48,6 +52,20 @@ private fun trayIconName(state: TunnelState): String = when (state) {
     is TunnelState.Connected -> "tray-on.png"
     is TunnelState.Connecting, is TunnelState.Disconnecting, is TunnelState.Error -> "tray-busy.png"
     else -> "tray-off.png"
+}
+
+private fun eventPoint(event: MouseEvent): Point {
+    // TrayIcon MouseEvents are re-sourced from a non-Component peer; their
+    // locationOnScreen can be (0,0), so prefer the actual pointer position.
+    try {
+        MouseInfo.getPointerInfo()?.location?.let { return it }
+    } catch (_: Exception) {
+    }
+    return try {
+        event.locationOnScreen
+    } catch (_: Exception) {
+        Point(0, 0)
+    }
 }
 
 /** Put a saved window back on a connected screen, or centre it on the primary screen. */
@@ -105,7 +123,11 @@ fun main(args: Array<String>) {
     }
 
     val trayAvailable = TraySupport.isAvailable()
-    AppPaths.log("starting Hy2desk ${AppInfo.VERSION} os=${AppPaths.os} tray=$trayAvailable")
+    val useGtkTrayMenu = AppPaths.os == "linux" && trayAvailable && GtkTrayMenu.isAvailable()
+    AppPaths.log(
+        "starting Hy2desk ${AppInfo.VERSION} os=${AppPaths.os} tray=$trayAvailable " +
+            "menu=${if (useGtkTrayMenu) "gtk" else "awt"}",
+    )
 
     application {
         val vm = remember { AppViewModel(initialLink = initialLink, traySupported = trayAvailable) }
@@ -181,6 +203,22 @@ fun main(args: Array<String>) {
             exitApplication()
         }
 
+        var trayEntries by remember { mutableStateOf<List<TrayEntry>>(emptyList()) }
+
+        fun handleTrayCommand(command: TrayCommand) {
+            when (command) {
+                TrayCommand.Connect -> vm.connect()
+                TrayCommand.Disconnect -> vm.disconnect()
+                TrayCommand.Open -> showMain()
+                TrayCommand.Settings -> showMain(openSettings = true)
+                TrayCommand.Quit -> quit()
+            }
+        }
+
+        fun handleTrayProfile(id: String) {
+            vm.chooseProfile(id)
+        }
+
         val trayIcon: TrayIcon? = remember {
             if (!trayAvailable) {
                 null
@@ -191,7 +229,39 @@ fun main(args: Array<String>) {
                         // Fires on macOS menu clicks and on a clicked balloon message.
                         icon.addActionListener { showMain() }
                         icon.addMouseListener(object : MouseAdapter() {
+                            private var lastMenuAt = 0L
+
+                            private fun openGtkMenuOnce(e: MouseEvent) {
+                                if (!useGtkTrayMenu) return
+                                val now = System.currentTimeMillis()
+                                if (now - lastMenuAt < 250) return
+                                lastMenuAt = now
+                                val entries = trayEntries
+                                if (entries.isNotEmpty()) {
+                                    val point = eventPoint(e)
+                                    GtkTrayMenu.show(
+                                        entries, point.x, point.y, ::handleTrayCommand, ::handleTrayProfile,
+                                    )
+                                }
+                            }
+
+                            override fun mousePressed(e: MouseEvent) {
+                                if (useGtkTrayMenu && (e.isPopupTrigger || e.button == MouseEvent.BUTTON3)) {
+                                    openGtkMenuOnce(e)
+                                }
+                            }
+
+                            override fun mouseReleased(e: MouseEvent) {
+                                if (useGtkTrayMenu && (e.isPopupTrigger || e.button == MouseEvent.BUTTON3)) {
+                                    openGtkMenuOnce(e)
+                                }
+                            }
+
                             override fun mouseClicked(e: MouseEvent) {
+                                if (useGtkTrayMenu && e.button == MouseEvent.BUTTON3) {
+                                    openGtkMenuOnce(e)
+                                    return
+                                }
                                 if (e.isPopupTrigger) return
                                 if (e.button != MouseEvent.BUTTON1) return
                                 // On macOS the menu bar icon opens the native menu on click.
@@ -227,19 +297,17 @@ fun main(args: Array<String>) {
                 } else {
                     "Hy2desk"
                 }
-                trayIcon.popupMenu = TrayMenu.buildPopupMenu(
-                    entries = TrayMenu.entries(state, activeName, activeId, selectedId, profiles, s),
-                    onCommand = { command ->
-                        when (command) {
-                            TrayCommand.Connect -> vm.connect()
-                            TrayCommand.Disconnect -> vm.disconnect()
-                            TrayCommand.Open -> showMain()
-                            TrayCommand.Settings -> showMain(openSettings = true)
-                            TrayCommand.Quit -> quit()
-                        }
-                    },
-                    onSelectProfile = { id -> vm.chooseProfile(id) },
-                )
+                val entries = TrayMenu.entries(state, activeName, activeId, selectedId, profiles, s)
+                trayEntries = entries
+                if (useGtkTrayMenu) {
+                    trayIcon.popupMenu = null
+                } else {
+                    trayIcon.popupMenu = TrayMenu.buildPopupMenu(
+                        entries = entries,
+                        onCommand = ::handleTrayCommand,
+                        onSelectProfile = ::handleTrayProfile,
+                    )
+                }
             }
         }
 

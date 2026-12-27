@@ -133,13 +133,15 @@ Hy2desk changed anything.
 
 - A tray icon shows three states on the UI's power-symbol tile: off (grey
   glyph and badge), connected (blue tile, accent glyph, green badge) and
-  connecting / error (amber glyph and badge). The tray menu is a native platform menu built
-  from the same tree on Windows, macOS and Linux: a status header
-  (`Connected · Home`), Connect / Disconnect, a Switch profile submenu with a
-  check mark on the profile in use, Open window, Settings… and Quit. Windows and
-  Linux open it on right click; macOS shows it when the menu bar icon is clicked.
-  On Windows and Linux a left click toggles the main window and a double click
-  brings it forward; on macOS the menu bar click is reserved for the menu.
+  connecting / error (amber glyph and badge). The tray menu is built from the
+  same tree on all platforms: a status header (`Connected · Home`), Connect /
+  Disconnect, a Switch profile submenu with a check mark on the profile in use,
+  Open window, Settings… and Quit. Windows and macOS use AWT's native menus; on
+  Linux the tree is rendered by a real GTK3 menu (Adwaita look) through JNA,
+  falling back to AWT `PopupMenu` when GTK is unavailable. The Linux menu opens
+  at the pointer on right click; a left click toggles the main window and a
+  double click brings it forward. macOS shows the menu when the menu bar icon is
+  clicked.
 - Closing the window hides it to the tray (*Close window to tray*, on by
   default). The main window starts at 430×640, is resizable, and remembers its
   last size and position (`window` in `settings.json`); bounds saved on a screen
