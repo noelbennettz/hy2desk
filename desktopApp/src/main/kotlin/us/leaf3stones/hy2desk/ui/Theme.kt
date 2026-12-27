@@ -2,10 +2,14 @@ package us.leaf3stones.hy2desk.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.FontFamily
+import java.awt.GraphicsEnvironment
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFA9C7FB),
@@ -63,6 +67,75 @@ private val LightColors = lightColorScheme(
     surfaceContainerHighest = Color(0xFFDEE6ED),
 )
 
+/**
+ * The design draft's font stack: Noto Sans TC → Noto Sans CJK TC → PingFang TC
+ * → Microsoft JhengHei → Segoe UI → Noto Sans → DejaVu Sans; monospace matches
+ * the same idea. Pick the first family installed on this OS.
+ */
+object Hy2DeskFonts {
+    private val available: Set<String> by lazy {
+        try {
+            GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .availableFontFamilyNames
+                .toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    private val uiStack = listOf(
+        "Noto Sans TC",
+        "Noto Sans CJK TC",
+        "PingFang TC",
+        "Microsoft JhengHei",
+        "Segoe UI",
+        "Noto Sans",
+        "DejaVu Sans",
+    )
+    private val monoStack = listOf(
+        "Noto Sans Mono",
+        "SF Mono",
+        "Menlo",
+        "Consolas",
+        "DejaVu Sans Mono",
+    )
+
+    @OptIn(ExperimentalTextApi::class)
+    private fun pick(stack: List<String>, fallback: FontFamily): FontFamily {
+        val name = stack.firstOrNull { it in available } ?: return fallback
+        return try {
+            FontFamily(name)
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    val ui: FontFamily by lazy { pick(uiStack, FontFamily.SansSerif) }
+    val mono: FontFamily by lazy { pick(monoStack, FontFamily.Monospace) }
+}
+
+private val AppTypography: Typography by lazy {
+    val base = Typography()
+    val family = Hy2DeskFonts.ui
+    Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = family),
+        displayMedium = base.displayMedium.copy(fontFamily = family),
+        displaySmall = base.displaySmall.copy(fontFamily = family),
+        headlineLarge = base.headlineLarge.copy(fontFamily = family),
+        headlineMedium = base.headlineMedium.copy(fontFamily = family),
+        headlineSmall = base.headlineSmall.copy(fontFamily = family),
+        titleLarge = base.titleLarge.copy(fontFamily = family),
+        titleMedium = base.titleMedium.copy(fontFamily = family),
+        titleSmall = base.titleSmall.copy(fontFamily = family),
+        bodyLarge = base.bodyLarge.copy(fontFamily = family),
+        bodyMedium = base.bodyMedium.copy(fontFamily = family),
+        bodySmall = base.bodySmall.copy(fontFamily = family),
+        labelLarge = base.labelLarge.copy(fontFamily = family),
+        labelMedium = base.labelMedium.copy(fontFamily = family),
+        labelSmall = base.labelSmall.copy(fontFamily = family),
+    )
+}
+
 @Composable
 fun Hy2DeskTheme(themeSetting: String, content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
@@ -71,5 +144,9 @@ fun Hy2DeskTheme(themeSetting: String, content: @Composable () -> Unit) {
         "light" -> false
         else -> systemDark
     }
-    MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, content = content)
+    MaterialTheme(
+        colorScheme = if (dark) DarkColors else LightColors,
+        typography = AppTypography,
+        content = content,
+    )
 }

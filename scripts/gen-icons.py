@@ -16,6 +16,7 @@ Outputs (committed):
 """
 from PIL import Image, ImageDraw
 import io
+import math
 import os
 import struct
 
@@ -78,38 +79,69 @@ def app_icon(size=1024):
 
 
 def tray_icon(state):
-    """64x64 opaque status-bar glyph.
+    """64x64 opaque status-bar tile matching the V1 design draft.
 
-    The tray image is deliberately opaque: on Linux the AWT tray path renders
-    transparent PNG pixels as white, which turns a transparent glyph into a
-    white square with the icon lost inside. A dark rounded tile with the H mark
-    and a status dot reads the same on dark and light panels.
+    Three states share the power glyph from the UI: off (grey), on (blue tile,
+    accent glyph, green badge) and busy/error (amber glyph and badge). The image
+    stays fully opaque because the AWT tray path on Linux renders transparent
+    pixels as white, which would erase a transparent tile on a dark panel.
     """
     size = 64
     ss = size * SS
     img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    # Full-bleed dark plate: no alpha, so no compositor can turn it white.
-    top = (66, 72, 82) if state != "off" else (56, 62, 70)
-    bottom = (36, 40, 47) if state != "off" else (32, 36, 42)
+    if state == "on":
+        top, bottom = (53, 76, 100), (38, 57, 77)
+        glyph, dot = (169, 199, 251, 255), (125, 223, 176, 255)
+    elif state == "off":
+        top, bottom = (45, 58, 72), (34, 45, 57)
+        glyph, dot = (143, 163, 182, 255), (107, 124, 141, 255)
+    else:
+        top, bottom = (46, 56, 64), (35, 44, 54)
+        glyph, dot = (243, 181, 98, 255), (243, 181, 98, 255)
     for y in range(ss):
         t = y / (ss - 1)
         c = tuple(round(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,)
         d.line([(0, y), (ss, y)], fill=c)
-    if state == "off":
-        bars, accent, dot = (170, 182, 194, 255), (128, 140, 154, 255), (140, 156, 172, 255)
-    elif state == "on":
-        bars, accent, dot = (242, 242, 242, 255), (255, 188, 0, 255), (125, 223, 176, 255)
-    else:
-        bars, accent, dot = (242, 242, 242, 255), (255, 188, 0, 255), (243, 181, 98, 255)
-    mark = draw_mark(size, bars, accent, inset=0.09, cover=0.78)
-    img.alpha_composite(mark.resize((ss, ss), Image.LANCZOS))
-    small = img.resize((size, size), Image.LANCZOS).convert("RGBA")
-    sd = ImageDraw.Draw(small)
-    cx, cy, r = size - 12, size - 12, 6
-    sd.ellipse([cx - r - 2, cy - r - 2, cx + r + 2, cy + r + 2], fill=(20, 25, 31, 255))
-    sd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=dot)
-    return small
+
+    # Power glyph from the draft SVG (24-unit viewport): vertical stem from
+    # (12,3) to (12,12), plus the open 3/4 arc centred at (12, 12.41) r=8.
+    cover = ss * 0.56
+    ox = (ss - cover) / 2
+    oy = (ss - cover) / 2
+    unit = cover / 24.0
+    stroke = max(2, round(unit * 1.8))
+
+    def pt(x, y):
+        return ox + x * unit, oy + y * unit
+
+    def dot_at(x, y, r, fill):
+        cx, cy = pt(x, y)
+        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill)
+
+    cx, cy = 12.0, 12.41
+    r = 8.0
+    arc = []
+    for i in range(121):
+        ang = math.radians(-44.5 + (224.5 - (-44.5)) * i / 120.0)
+        arc.append(pt(cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    d.line(arc, fill=glyph, width=stroke, joint="curve")
+    sx, sy = pt(12, 3)
+    ex, ey = pt(12, 12)
+    d.line([(sx, sy), (ex, ey)], fill=glyph, width=stroke)
+    for x, y in ((12, 3), (12, 12),
+                 (cx + r * math.cos(math.radians(-44.5)), cy + r * math.sin(math.radians(-44.5))),
+                 (cx + r * math.cos(math.radians(224.5)), cy + r * math.sin(math.radians(224.5)))):
+        dot_at(x, y, stroke / 2, glyph)
+
+    # Bottom-right status badge, like the draft's .ti .badge.
+    bx, by = ss * (52 / 64), ss * (52 / 64)
+    outer = ss * (10.5 / 64)
+    border = ss * (3.8 / 64)
+    d.ellipse([bx - outer, by - outer, bx + outer, by + outer], fill=(28, 38, 48, 255))
+    inner = outer - border
+    d.ellipse([bx - inner, by - inner, bx + inner, by + inner], fill=dot)
+    return img.resize((size, size), Image.LANCZOS).convert("RGBA")
 
 
 def write_icns(path, icon):

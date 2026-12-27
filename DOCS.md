@@ -128,8 +128,9 @@ Hy2desk changed anything.
 
 **Tray, window and desktop integration.**
 
-- A tray icon shows three states: off (grey mark), connected (green dot) and
-  connecting / error (amber dot). The tray menu is a native platform menu built
+- A tray icon shows three states on the UI's power-symbol tile: off (grey
+  glyph and badge), connected (blue tile, accent glyph, green badge) and
+  connecting / error (amber glyph and badge). The tray menu is a native platform menu built
   from the same tree on Windows, macOS and Linux: a status header
   (`Connected · Home`), Connect / Disconnect, a Switch profile submenu with a
   check mark on the profile in use, Open window, Settings… and Quit. Windows and
@@ -344,8 +345,12 @@ contains `hy2desk.app/Contents/MacOS/hy2desk` (macOS), `hy2desk/hy2desk.exe`
 
 **Icon generation.** `scripts/gen-icons.py` draws the app icon (the Hysteria "H"
 mark shared with Hy2droid: dark rounded plate, white bars, amber crossbar) and
-the three tray states, and packs `icon.png`, `icon.ico` and `icon.icns` for the
-installers. Generated files are committed under `desktopApp/src/main/resources/icons/`.
+the three tray states as power-symbol tiles matching the UI, and packs
+`icon.png`, `icon.ico` and `icon.icns` for the installers. Generated files are
+committed under `desktopApp/src/main/resources/icons/`. The UI font stack follows
+the design draft (Noto Sans TC → Noto Sans CJK TC → PingFang TC → Microsoft
+JhengHei → Segoe UI → Noto Sans → DejaVu Sans), picking the first installed
+family.
 
 ## Bundled core
 

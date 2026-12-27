@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 
 /** Hand-picked Material-style icons, built without pulling the icon pack in. */
 object HyIcons {
-    private fun stroke(name: String, vararg paths: String): ImageVector =
+    private fun stroke(name: String, vararg paths: String, width: Float = 1.8f): ImageVector =
         ImageVector.Builder(
             name = name,
             defaultWidth = 24.dp,
@@ -23,7 +23,7 @@ object HyIcons {
                     pathData = addPathNodes(p),
                     fill = null,
                     stroke = SolidColor(Color.Black),
-                    strokeLineWidth = 1.8f,
+                    strokeLineWidth = width,
                     strokeLineCap = StrokeCap.Round,
                     strokeLineJoin = StrokeJoin.Round,
                 )
@@ -44,10 +44,10 @@ object HyIcons {
         }.build()
 
     val Power: ImageVector by lazy {
-        stroke("Power", "M12 3v9", "M6.3 6.8a8 8 0 1 0 11.4 0")
+        stroke("Power", "M12 3v9", "M6.3 6.8a8 8 0 1 0 11.4 0", width = 1.8f)
     }
     val Plus: ImageVector by lazy {
-        stroke("Plus", "M12 5v14", "M5 12h14")
+        stroke("Plus", "M12 5v14", "M5 12h14", width = 1.9f)
     }
     val Settings: ImageVector by lazy {
         stroke(
@@ -59,14 +59,15 @@ object HyIcons {
             "1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-." +
             "3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z",
             "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+            width = 1.7f,
         )
     }
     val MoreVert: ImageVector by lazy {
         filled(
             "MoreVert",
-            "M12 5a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z",
+            "M12 3.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z",
             "M12 10.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z",
-            "M12 15.4a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z",
+            "M12 17.2a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6z",
         )
     }
     val ArrowBack: ImageVector by lazy {

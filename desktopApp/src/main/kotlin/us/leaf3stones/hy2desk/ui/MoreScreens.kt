@@ -39,7 +39,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -190,7 +189,7 @@ private fun AddressRow(title: String, address: String, onCopy: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp)
-            Text(address, fontSize = 12.sp, color = colors.onSurfaceVariant, fontFamily = FontFamily.Monospace)
+            Text(address, fontSize = 12.sp, color = colors.onSurfaceVariant, fontFamily = Hy2DeskFonts.mono)
         }
         TextButton(onClick = onCopy) {
             Icon(HyIcons.Copy, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -548,7 +547,7 @@ fun DiagnosticsScreen(vm: AppViewModel, onBack: () -> Unit) {
                     SelectionContainer {
                         Text(
                             logs.joinToString("\n"),
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = Hy2DeskFonts.mono,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                             color = colors.onSurfaceVariant,
