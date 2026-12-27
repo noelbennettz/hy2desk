@@ -177,7 +177,8 @@ object GtkTrayMenu {
                     ) {
                         x?.value = request.anchorX
                         y?.value = request.anchorY
-                        pushIn?.value = 1
+                        // 0 lets GTK clamp to the workarea without scrolling arrows
+                        pushIn?.value = 0
                     }
                 }
                 activePosition = position
