@@ -5,9 +5,7 @@ on:
     tags: [ 'v*' ]
 
 permissions:
-  contents: write
-  # scripts/prune-runs.sh deletes old workflow runs to keep only the newest three.
-  actions: write
+  contents: read
 
 jobs:
   release:
@@ -74,6 +72,10 @@ jobs:
   publish:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # scripts/prune-runs.sh deletes old workflow runs to keep only the newest three.
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

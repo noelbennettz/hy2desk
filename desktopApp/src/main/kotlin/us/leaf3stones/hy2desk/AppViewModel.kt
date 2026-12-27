@@ -14,10 +14,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import us.leaf3stones.hy2desk.core.CoreProcess
 import us.leaf3stones.hy2desk.core.LatencyProbe
 import us.leaf3stones.hy2desk.core.TrafficStats
 import us.leaf3stones.hy2desk.core.TunnelState
+import us.leaf3stones.hy2desk.core.reserveLoopbackPorts
 import us.leaf3stones.hy2desk.data.AppJson
 import us.leaf3stones.hy2desk.data.CoreDiagnosis
 import us.leaf3stones.hy2desk.data.CoreProblem
@@ -29,6 +32,7 @@ import us.leaf3stones.hy2desk.data.ProfileStore
 import us.leaf3stones.hy2desk.data.Redact
 import us.leaf3stones.hy2desk.data.Settings
 import us.leaf3stones.hy2desk.data.SettingsStore
+import us.leaf3stones.hy2desk.data.WindowBounds
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.i18n.Translator
 import us.leaf3stones.hy2desk.platform.Autostart
@@ -42,11 +46,12 @@ import java.awt.datatransfer.StringSelection
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
-import java.nio.file.attribute.PosixFilePermissions
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+
+private const val MAX_CORE_LOG_BYTES = 1_000_000L
 
 data class Ports(val http: Int = 8080, val socks: Int = 1080)
 
@@ -55,6 +60,7 @@ data class UiNotification(val title: String, val message: String, val error: Boo
 object AppInfo {
     const val VERSION = "0.1.0"
     const val SOURCE_URL = "https://github.com/noelbennettz/hy2desk"
+    const val RELEASES_URL = "https://github.com/noelbennettz/hy2desk/releases"
 }
 
 class AppViewModel(
@@ -94,6 +100,9 @@ class AppViewModel(
     private val _systemProxyNotice = MutableStateFlow<String?>(null)
     val systemProxyNotice: StateFlow<String?> = _systemProxyNotice.asStateFlow()
 
+    private val _proxyResetNeeded = MutableStateFlow(false)
+    val proxyResetNeeded: StateFlow<Boolean> = _proxyResetNeeded.asStateFlow()
+
     private val _latency = MutableStateFlow<Map<String, Int?>>(emptyMap())
     val latency: StateFlow<Map<String, Int?>> = _latency.asStateFlow()
 
@@ -130,6 +139,7 @@ class AppViewModel(
 
     private var tickerJob: Job? = null
     private var pendingJob: Job? = null
+    private val sessionMutex = Mutex()
 
     @Volatile
     private var sessionGen = 0
@@ -153,7 +163,9 @@ class AppViewModel(
         // Restore anything a crashed or force-quit previous run left behind.
         val repaired = proxyManager.repairStale()
         if (repaired) AppPaths.log("restored stale system proxy on startup")
+        _proxyResetNeeded.value = proxyManager.pendingReset
         CoreProcess.killOrphanCores()
+        cleanStaleSessionFiles()
 
         if (loadedSettings.autostart && Autostart.supported && !Autostart.isEnabled()) {
             Autostart.set(true)
@@ -175,6 +187,9 @@ class AppViewModel(
 
         if (initialLink != null) _incomingLink.value = initialLink
         if (loadedSettings.autoTestLatency) scope.launch { autoTestPending() }
+
+        // Logout or shutdown should still restore the proxy and stop the core.
+        Runtime.getRuntime().addShutdownHook(Thread({ shutdown() }, "hy2desk-shutdown"))
     }
 
     // ---- helpers -------------------------------------------------------
@@ -191,6 +206,12 @@ class AppViewModel(
 
     fun consumeIncomingLink() {
         _incomingLink.value = null
+    }
+
+    /** A link delivered by the OS while the app is running (macOS Apple Event). */
+    fun acceptExternalLink(link: String) {
+        val extracted = HysteriaUri.extractLink(link) ?: return
+        _incomingLink.value = extracted
     }
 
     private fun persistSettings(new: Settings) {
@@ -215,8 +236,54 @@ class AppViewModel(
 
     fun selectProfile(id: String) {
         if (_profiles.value.none { it.id == id }) return
+        val changed = _selectedId.value != id
         _selectedId.value = id
         persistSettings(_settings.value.copy(selectedProfileId = id))
+        if (changed && _tunnelState.value is TunnelState.Error) {
+            _tunnelState.value = TunnelState.Idle
+        }
+    }
+
+    /** A profile click: select when idle, or move the live connection to it. */
+    fun chooseProfile(id: String) {
+        if (_profiles.value.none { it.id == id }) return
+        when (val st = _tunnelState.value) {
+            is TunnelState.Connected -> {
+                if (_activeProfileId.value == id) selectProfile(id) else switchProfile(id)
+            }
+            is TunnelState.Connecting, is TunnelState.Disconnecting -> {
+                if (_selectedId.value == id) selectProfile(id) else switchProfile(id)
+            }
+            else -> selectProfile(id)
+        }
+    }
+
+    /** Rebuild the session for [id], tearing down the current one if needed. */
+    fun switchProfile(id: String) {
+        val profile = _profiles.value.firstOrNull { it.id == id } ?: return
+        val st = _tunnelState.value
+        val idle = st !is TunnelState.Connected &&
+            st !is TunnelState.Connecting &&
+            st !is TunnelState.Disconnecting
+        if (idle) {
+            selectProfile(id)
+            return
+        }
+        _selectedId.value = id
+        persistSettings(_settings.value.copy(selectedProfileId = id))
+        val gen = ++sessionGen
+        _tunnelState.value = TunnelState.Connecting
+        _problem.value = null
+        _systemProxyNotice.value = null
+        _proxyApplied.value = false
+        scope.launch {
+            sessionMutex.withLock {
+                if (gen != sessionGen) return@withLock
+                teardownLocked(restoreProxy = true)
+                if (gen != sessionGen) return@withLock
+                doConnect(profile, gen)
+            }
+        }
     }
 
     fun importLink(text: String): Boolean {
@@ -297,6 +364,7 @@ class AppViewModel(
     fun setCloseToTray(enabled: Boolean) = persistSettings(_settings.value.copy(closeToTray = enabled))
     fun setTheme(theme: String) = persistSettings(_settings.value.copy(theme = theme))
     fun setLanguage(language: String) = persistSettings(_settings.value.copy(language = language))
+    fun saveWindowBounds(bounds: WindowBounds?) = persistSettings(_settings.value.copy(window = bounds))
 
     fun setAutoTestLatency(enabled: Boolean) {
         persistSettings(_settings.value.copy(autoTestLatency = enabled))
@@ -317,10 +385,22 @@ class AppViewModel(
             scope.launch {
                 if (proxyManager.applied) proxyManager.restore()
                 _proxyApplied.value = false
+                _proxyResetNeeded.value = proxyManager.pendingReset
                 _systemProxyNotice.value = null
             }
         } else if (_tunnelState.value is TunnelState.Connected) {
             scope.launch { applySystemProxyForCurrentSession() }
+        }
+    }
+
+    /** Retry restoring the snapshot left on disk after an earlier failed restore. */
+    fun resetSystemProxy() {
+        scope.launch {
+            val t = translator()
+            val ok = proxyManager.restore()
+            _proxyApplied.value = proxyManager.applied
+            _proxyResetNeeded.value = proxyManager.pendingReset
+            toast(t.t(if (ok) "reset_system_proxy_done" else "reset_system_proxy_failed"))
         }
     }
 
@@ -369,109 +449,150 @@ class AppViewModel(
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return
         _selectedId.value = profile.id
         persistSettings(_settings.value.copy(selectedProfileId = profile.id))
+        val gen = ++sessionGen
         _tunnelState.value = TunnelState.Connecting
         _problem.value = null
         _systemProxyNotice.value = null
         _proxyApplied.value = false
-        scope.launch { doConnect(profile) }
+        scope.launch {
+            sessionMutex.withLock {
+                if (gen != sessionGen) return@withLock
+                doConnect(profile, gen)
+            }
+        }
     }
 
-    private suspend fun doConnect(profile: Profile) {
-        val gen = ++sessionGen
+    /** Runs with [sessionMutex] held and only while [gen] is still current. */
+    private suspend fun doConnect(profile: Profile, initialGen: Int) {
         val t = translator()
+        var gen = initialGen
+        if (gen != sessionGen) return
         if (!AppPaths.coreResourceAvailable()) {
             fail(t.t("error_core_missing"), gen)
             return
         }
-        val (internalSocks, internalHttp) = CoreProcess.freePorts() ?: run {
-            fail(t.t("error_proxy_ports"), gen)
-            return
-        }
-        cleanStaleSessionFiles()
-        val configFile = AppPaths.sessionDir.resolve("session.yaml")
-        try {
-            val yaml = HysteriaConfigBuilder.build(
-                profile = profile,
-                proxyAuth = null,
-                socksPort = internalSocks,
-                httpPort = internalHttp,
-                lazy = true,
-            )
-            Files.writeString(configFile, yaml)
-            try {
-                Files.setPosixFilePermissions(configFile, PosixFilePermissions.fromString("rw-------"))
-            } catch (_: Exception) {
-                // Windows: the per-user profile directory is the boundary.
-            }
-            sessionConfig = configFile
-        } catch (e: Exception) {
-            AppPaths.log("could not write session config: ${e.message}")
-            fail(t.t("error_core_start"), gen)
-            return
-        }
-
         val logFile = AppPaths.logsDir.resolve(
             "core-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".log",
         )
         coreLogFile = logFile
         _coreLog.value = emptyList()
+        try {
+            Files.writeString(logFile, "")
+            AppPaths.restrictFile(logFile)
+        } catch (_: Exception) {
+        }
+        var attempt = 0
+        while (true) {
+            attempt++
+            if (gen != sessionGen) return
+            val reserved = reserveLoopbackPorts() ?: run {
+                fail(t.t("error_proxy_ports"), gen)
+                return
+            }
+            val internalSocks = reserved.socksPort
+            val internalHttp = reserved.httpPort
+            val configFile = AppPaths.sessionDir.resolve("session.yaml")
+            try {
+                cleanStaleSessionFiles()
+                val yaml = HysteriaConfigBuilder.build(
+                    profile = profile,
+                    proxyAuth = null,
+                    socksPort = internalSocks,
+                    httpPort = internalHttp,
+                    lazy = true,
+                )
+                Files.writeString(configFile, yaml)
+                AppPaths.restrictFile(configFile)
+                sessionConfig = configFile
+            } catch (e: Exception) {
+                reserved.close()
+                AppPaths.log("could not write session config: ${e.message}")
+                fail(t.t("error_core_start"), gen)
+                return
+            }
+            if (gen != sessionGen) {
+                reserved.close()
+                deleteSessionConfig()
+                return
+            }
+            // Release the reserved ports only right before the core starts.
+            reserved.close()
+            val attemptGen = gen
+            val started = core.start(
+                configFile = configFile,
+                onLine = { line -> onCoreLine(line, logFile, attemptGen) },
+                onExit = { onCoreExit(attemptGen) },
+            )
+            if (!started) {
+                fail(t.t("error_core_start"), attemptGen)
+                return
+            }
 
-        val started = core.start(
-            configFile = configFile,
-            onLine = { line -> onCoreLine(line, logFile, gen) },
-            onExit = { onCoreExit(gen) },
-        )
-        if (!started) {
-            fail(t.t("error_core_start"), gen)
-            return
-        }
+            val listening = CoreProcess.awaitListening(
+                ports = listOf(internalHttp, internalSocks),
+                timeoutMs = 10_000,
+                alive = { attemptGen == sessionGen && core.isAlive },
+            )
+            if (attemptGen != sessionGen) {
+                core.stop()
+                deleteSessionConfig()
+                return
+            }
+            if (!listening) {
+                core.stop()
+                deleteSessionConfig()
+                if (attempt < 2) {
+                    AppPaths.log("core listeners unavailable on attempt $attempt, retrying with new ports")
+                    gen = ++sessionGen
+                    _coreLog.value = emptyList()
+                    continue
+                }
+                fail(t.t("error_core_listen"), attemptGen)
+                return
+            }
 
-        val listening = CoreProcess.awaitListening(internalHttp, timeoutMs = 10_000) { core.isAlive }
-        if (gen != sessionGen) return
-        if (!listening) {
-            core.stop()
-            deleteSessionConfig()
-            fail(t.t("error_core_listen"), gen)
+            val relayOk = relay.start(
+                preferredHttp = 8080,
+                preferredSocks = 1080,
+                coreHttpPort = internalHttp,
+                coreSocksPort = internalSocks,
+            )
+            if (!relayOk) {
+                core.stop()
+                deleteSessionConfig()
+                fail(t.t("error_proxy_ports"), attemptGen)
+                return
+            }
+            if (attemptGen != sessionGen) {
+                // A disconnect raced the relay startup: clean up what was just started.
+                relay.stop()
+                core.stop()
+                deleteSessionConfig()
+                return
+            }
+            _ports.value = Ports(http = relay.httpPort, socks = relay.socksPort)
+            _stats.value = TrafficStats()
+            _activeProfileId.value = profile.id
+            _proxyApplied.value = false
+            _tunnelState.value = TunnelState.Connected
+            if (_settings.value.liveTraffic) startTicker()
+            if (_settings.value.autoSystemProxy) applySystemProxyForCurrentSession()
             return
         }
-
-        val relayOk = relay.start(
-            preferredHttp = 8080,
-            preferredSocks = 1080,
-            coreHttpPort = internalHttp,
-            coreSocksPort = internalSocks,
-        )
-        if (!relayOk) {
-            core.stop()
-            deleteSessionConfig()
-            fail(t.t("error_proxy_ports"), gen)
-            return
-        }
-        if (gen != sessionGen) {
-            // A disconnect raced the relay startup: clean up what was just started.
-            relay.stop()
-            core.stop()
-            deleteSessionConfig()
-            return
-        }
-        _ports.value = Ports(http = relay.httpPort, socks = relay.socksPort)
-        _stats.value = TrafficStats()
-        _activeProfileId.value = profile.id
-        _proxyApplied.value = false
-        _tunnelState.value = TunnelState.Connected
-        if (_settings.value.liveTraffic) startTicker()
-        if (_settings.value.autoSystemProxy) applySystemProxyForCurrentSession()
     }
 
     private fun onCoreLine(line: String, logFile: Path, gen: Int) {
         val redacted = Redact.logLine(line)
         try {
-            Files.writeString(
-                logFile,
-                redacted + "\n",
-                StandardOpenOption.CREATE,
-                StandardOpenOption.APPEND,
-            )
+            if (!Files.exists(logFile) || Files.size(logFile) < MAX_CORE_LOG_BYTES) {
+                Files.writeString(
+                    logFile,
+                    redacted + "\n",
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND,
+                )
+                AppPaths.restrictFile(logFile)
+            }
         } catch (_: Exception) {
         }
         _coreLog.update { (it + redacted).takeLast(400) }
@@ -490,15 +611,18 @@ class AppViewModel(
         scope.launch { handleUnexpectedExit(gen) }
     }
 
-    private fun handleUnexpectedExit(gen: Int) {
-        if (gen != sessionGen) return
-        AppPaths.log("core exited unexpectedly")
-        val t = translator()
-        teardown(restoreProxy = true)
-        _tunnelState.value = TunnelState.Error(t.t("error_core_exited"))
-        _notifications.tryEmit(
-            UiNotification(t.t("notification_core_exited_title"), t.t("notification_core_exited_message")),
-        )
+    private suspend fun handleUnexpectedExit(gen: Int) {
+        sessionMutex.withLock {
+            if (gen != sessionGen) return@withLock
+            sessionGen++
+            AppPaths.log("core exited unexpectedly")
+            val t = translator()
+            teardownLocked(restoreProxy = true)
+            _tunnelState.value = TunnelState.Error(t.t("error_core_exited"))
+            _notifications.tryEmit(
+                UiNotification(t.t("notification_core_exited_title"), t.t("notification_core_exited_message")),
+            )
+        }
     }
 
     private fun applySystemProxyForCurrentSession() {
@@ -509,9 +633,11 @@ class AppViewModel(
         if (!SystemProxy.supported) {
             _systemProxyNotice.value = t.t("proxy_auto_unavailable")
             _proxyApplied.value = false
+            _proxyResetNeeded.value = proxyManager.pendingReset
             return
         }
         val error = proxyManager.apply(_ports.value.http)
+        _proxyResetNeeded.value = proxyManager.pendingReset
         if (error == null) {
             _proxyApplied.value = true
             _systemProxyNotice.value = null
@@ -526,17 +652,27 @@ class AppViewModel(
     fun disconnect() {
         val st = _tunnelState.value
         if (st is TunnelState.Idle || st is TunnelState.Disconnecting) return
+        val gen = ++sessionGen
         _tunnelState.value = TunnelState.Disconnecting
         scope.launch {
-            teardown(restoreProxy = true)
-            _tunnelState.value = TunnelState.Idle
+            sessionMutex.withLock {
+                if (gen != sessionGen) return@withLock
+                teardownLocked(restoreProxy = true)
+                _tunnelState.value = TunnelState.Idle
+            }
         }
     }
 
+    /** Runs with [sessionMutex] held. */
     private fun fail(message: String, gen: Int) {
         if (gen != sessionGen) return
-        teardown(restoreProxy = true)
+        sessionGen++
+        teardownLocked(restoreProxy = true)
         _tunnelState.value = TunnelState.Error(message)
+        val t = translator()
+        _notifications.tryEmit(
+            UiNotification(t.t("notification_core_exited_title"), message),
+        )
     }
 
     private fun startTicker() {
@@ -564,8 +700,7 @@ class AppViewModel(
     }
 
     /** Stop everything and (optionally) restore the system proxy. Idempotent. */
-    private fun teardown(restoreProxy: Boolean) {
-        sessionGen++
+    private fun teardownLocked(restoreProxy: Boolean) {
         tickerJob?.cancel()
         tickerJob = null
         if (restoreProxy) {
@@ -576,6 +711,7 @@ class AppViewModel(
             }
         }
         _proxyApplied.value = false
+        _proxyResetNeeded.value = proxyManager.pendingReset
         try {
             relay.stop()
         } catch (_: Exception) {
@@ -612,6 +748,7 @@ class AppViewModel(
             val t = translator()
             try {
                 Files.createDirectories(AppPaths.exportsDir)
+                AppPaths.restrictDir(AppPaths.exportsDir)
                 val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
                 val zip = AppPaths.exportsDir.resolve("hy2desk-logs-$stamp.zip")
                 ZipOutputStream(Files.newOutputStream(zip)).use { zos ->
@@ -648,6 +785,7 @@ class AppViewModel(
                     }
                     add("environment.txt", env.toByteArray())
                 }
+                AppPaths.restrictFile(zip)
                 AppPaths.log("logs exported to $zip")
                 toast(t.t("export_success") + ": " + zip)
             } catch (e: Exception) {
@@ -659,9 +797,10 @@ class AppViewModel(
 
     /** Called when the window/app is exiting. Blocking, best-effort. */
     fun shutdown() {
+        sessionGen++
         pendingJob?.cancel()
         try {
-            teardown(restoreProxy = true)
+            teardownLocked(restoreProxy = true)
         } catch (_: Exception) {
         }
         try {

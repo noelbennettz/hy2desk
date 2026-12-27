@@ -42,17 +42,68 @@ object SystemProxy {
 
     internal data class ExecResult(val code: Int, val output: String)
 
-    internal fun exec(vararg command: String, timeoutSeconds: Long = 15): ExecResult = try {
-        val process = ProcessBuilder(*command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().use { it.readText() }
-        if (!process.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
-            process.destroyForcibly()
-            ExecResult(-1, output)
-        } else {
-            ExecResult(process.exitValue(), output)
+    private const val MAX_EXEC_OUTPUT_CHARS = 1_000_000
+
+    internal fun exec(vararg command: String, timeoutSeconds: Long = 15): ExecResult {
+        val process = try {
+            ProcessBuilder(*command).redirectErrorStream(true).start()
+        } catch (e: Exception) {
+            return ExecResult(-1, e.message ?: e.javaClass.simpleName)
         }
-    } catch (e: Exception) {
-        ExecResult(-1, e.message ?: e.javaClass.simpleName)
+        // Drain stdout on a separate thread so a full pipe cannot deadlock the
+        // child and the timeout below actually bounds the whole call.
+        val output = StringBuilder()
+        val reader = Thread {
+            try {
+                process.inputStream.bufferedReader().use { stream ->
+                    val buffer = CharArray(4096)
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        synchronized(output) {
+                            if (output.length < MAX_EXEC_OUTPUT_CHARS) {
+                                output.append(buffer, 0, minOf(read, MAX_EXEC_OUTPUT_CHARS - output.length))
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }.apply {
+            isDaemon = true
+            name = "hy2desk-exec-reader"
+            start()
+        }
+        val finished = try {
+            process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            false
+        }
+        if (!finished) {
+            process.destroyForcibly()
+            try {
+                process.waitFor(2, TimeUnit.SECONDS)
+            } catch (_: Exception) {
+            }
+            try {
+                reader.join(500)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            return ExecResult(-1, synchronized(output) { output.toString() })
+        }
+        try {
+            reader.join(1_000)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        val code = try {
+            process.exitValue()
+        } catch (_: Exception) {
+            -1
+        }
+        return ExecResult(code, synchronized(output) { output.toString() })
     }
 
     internal fun onPath(name: String): String? {
@@ -166,14 +217,20 @@ object SystemProxy {
             )
         }
 
+        /** Keep only the fields restore needs; never store proxy usernames/passwords. */
+        private fun summarize(raw: String): String {
+            val p = parse(raw)
+            return "Enabled: ${if (p.enabled) "Yes" else "No"}\nServer: ${p.server}\nPort: ${p.port}"
+        }
+
         override fun capture(): Map<String, String>? {
             if (!supported) return null
             val map = LinkedHashMap<String, String>()
             val svcs = services()
             map["services"] = svcs.joinToString("\n")
             for (s in svcs) {
-                map["web|$s"] = getProxy(s, secure = false)
-                map["secure|$s"] = getProxy(s, secure = true)
+                map["web|$s"] = summarize(getProxy(s, secure = false))
+                map["secure|$s"] = summarize(getProxy(s, secure = true))
             }
             return map
         }
@@ -342,9 +399,16 @@ class SystemProxyManager(
     var applied: Boolean = false
         private set
 
+    /** True when a snapshot is still on disk because restoring it failed. */
+    var pendingReset: Boolean = false
+        private set
+
     /** Restore anything a previous run left behind (crash, power loss, kill). */
     fun repairStale(): Boolean {
-        val snap = store.load() ?: return false
+        val snap = store.load() ?: run {
+            pendingReset = false
+            return false
+        }
         val restored = try {
             SystemProxy.restore(snap.data)
         } catch (e: Exception) {
@@ -352,7 +416,15 @@ class SystemProxyManager(
             false
         }
         AppPaths.log("repaired stale system proxy snapshot: restored=$restored")
-        store.clear()
+        if (restored) {
+            store.clear()
+            pendingReset = false
+        } else {
+            // Keep the snapshot so the reset button can retry with the exact
+            // values captured before Hy2desk changed anything.
+            AppPaths.log("kept proxy-state.json for manual reset")
+            pendingReset = true
+        }
         applied = false
         return restored
     }
@@ -381,15 +453,22 @@ class SystemProxyManager(
             false
         }
         if (!ok) {
-            try {
+            val rolledBack = try {
                 SystemProxy.restore(previous)
             } catch (_: Exception) {
+                false
             }
-            store.clear()
+            if (rolledBack) {
+                store.clear()
+                pendingReset = false
+            } else {
+                pendingReset = true
+            }
             applied = false
             return "apply failed"
         }
         applied = true
+        pendingReset = false
         return null
     }
 
@@ -404,10 +483,18 @@ class SystemProxyManager(
                     false
                 }
             } ?: true
-            store.clear()
-            applied = false
+            if (ok) {
+                store.clear()
+                applied = false
+                pendingReset = false
+            } else {
+                // Keep the snapshot on disk: the user can retry from Settings.
+                pendingReset = true
+            }
             return ok
         }
+        applied = false
+        pendingReset = false
         return true
     }
 }

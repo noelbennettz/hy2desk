@@ -1,6 +1,7 @@
 package us.leaf3stones.hy2desk.platform
 
 import us.leaf3stones.hy2desk.AppPaths
+import java.awt.Desktop
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
 import java.nio.file.Files
@@ -173,6 +174,28 @@ object DeepLink {
             AppPaths.log("deep link registration failed: ${e.message}")
         }
     }
+
+    /**
+     * macOS delivers a URL scheme click as an Apple Event; AWT's Desktop
+     * API turns it into an OpenURIEvent (queued until a handler is installed).
+     */
+    fun installMacOpenUriHandler(onLink: (String) -> Unit) {
+        if (AppPaths.os != "macos") return
+        try {
+            val desktop = Desktop.getDesktop()
+            if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) {
+                AppPaths.log("macOS open-URI handler is not supported by this desktop")
+                return
+            }
+            desktop.setOpenURIHandler { event ->
+                val uri = event.uri?.toString().orEmpty()
+                if (uri.isNotBlank()) onLink(uri)
+            }
+            AppPaths.log("macOS open-URI handler installed")
+        } catch (e: Exception) {
+            AppPaths.log("macOS open-URI handler failed: ${e.message}")
+        }
+    }
 }
 
 /** One process owns the app; a second launch hands its link to the first and exits. */
@@ -222,6 +245,7 @@ class SingleInstance(private val lockFile: Path = AppPaths.instanceLockFile) {
                     java.nio.file.StandardOpenOption.CREATE,
                     java.nio.file.StandardOpenOption.APPEND,
                 )
+                AppPaths.restrictFile(AppPaths.pendingLinkFile)
             } catch (e: Exception) {
                 AppPaths.log("could not hand link to primary instance: ${e.message}")
             }
@@ -247,6 +271,7 @@ class SingleInstance(private val lockFile: Path = AppPaths.instanceLockFile) {
                     java.nio.file.StandardOpenOption.CREATE,
                     java.nio.file.StandardOpenOption.APPEND,
                 )
+                AppPaths.restrictFile(AppPaths.pendingLinkFile)
             } catch (e: Exception) {
                 AppPaths.log("could not signal primary instance: ${e.message}")
             }

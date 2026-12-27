@@ -35,7 +35,8 @@ be deleted until you disconnect.
 
 **Adding a profile.** Four ways, all leading to the same dialog:
 
-- paste a `hysteria2://` (or `hy2://`) link into the link box;
+- paste a `hysteria2://` (or `hy2://`) link into the link box; the dialog also
+  fills itself from the clipboard when the clipboard already holds a link;
 - paste from the clipboard (`Paste from clipboard`); a whole chat message is
   scanned for the first link;
 - open a link from the browser or another app (`hysteria2://` / `hy2://` are
@@ -50,11 +51,13 @@ cross-platform problems and is left out until there is a good solution.
 **Compact mode by default.** The home screen shows the connection state, the
 active profile name, the profile list and the power / add buttons. Server
 address, live traffic and latency numbers are hidden until you turn on the
-matching switch under Settings → Display. When *Show server address* is on, the
-address appears under the profile name in the profile list, not on the connected
-status card. Nothing else moves or pops up on its own. The power button is dim
-while idle and lights up in the accent colour while connecting or connected,
-matching Hy2droid.
+matching switch under Settings → Display or run a latency test. When *Show
+server address* is on, the address appears both on the connected status card and
+under the profile name in the profile list; live traffic adds its speed row to
+the status card, and a measured latency adds a latency metric. With all of them
+off, the connected card shows only the state and active profile name. Nothing
+else moves or pops up on its own. The power button is dim while idle and lights
+up in the accent colour while connecting or connected, matching Hy2droid.
 
 **Connection.** Pressing the power button starts the bundled Hysteria core with
 a generated YAML (`lazy: true`, same layout as Hy2droid), waits for its local
@@ -67,8 +70,12 @@ counting relay. The QUIC handshake itself happens on the first request, so
   wrong port, obfuscation mismatch) become a plain-language hint under the
   status card without dropping the connection — the core retries on the next
   request, just as a lazy Hysteria client normally does;
+- clicking another profile while connected switches to it: the current session
+  is torn down and a new one is built for the clicked profile (the same
+  behaviour as Hy2droid);
 - if the core exits unexpectedly, the system proxy is restored, the app moves to
-  a connection error and a notification is shown.
+  a connection error and a notification is shown; selecting a different profile
+  clears that error back to idle.
 
 **Local proxies.**
 
@@ -99,7 +106,9 @@ port>` and leaves everything else alone. The snapshot is restored on disconnect,
 on core exit, when the app quits, and on the next launch if the previous run was
 killed before it could restore (a crash, a power cut, a force quit). A failed
 apply rolls back immediately and shows a non-blocking hint with the address to
-set manually.
+set manually. If a restore fails, `proxy-state.json` is kept and Settings shows
+a *Reset system proxy* row that retries restoring only the values captured before
+Hy2desk changed anything.
 
 - **Windows**: `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet
   Settings`, values `ProxyEnable`, `ProxyServer`, `ProxyOverride` (the existing
@@ -120,15 +129,24 @@ set manually.
 **Tray, window and desktop integration.**
 
 - A tray icon shows three states: off (grey mark), connected (green dot) and
-  connecting / error (amber dot). Left click opens the main window. Right click
-  opens Hy2desk's own popup menu, styled like the rest of the app instead of the
-  system menu: a status header (`Connected · Home`), a highlighted
-  Connect / Disconnect row, a Switch profile submenu with a check mark on the
-  selected profile, Open window, Settings… and Quit.
+  connecting / error (amber dot). The tray menu is a native platform menu built
+  from the same tree on Windows, macOS and Linux: a status header
+  (`Connected · Home`), Connect / Disconnect, a Switch profile submenu with a
+  check mark on the profile in use, Open window, Settings… and Quit. Windows and
+  Linux open it on right click; macOS shows it when the menu bar icon is clicked.
+  On Windows and Linux a left click toggles the main window and a double click
+  brings it forward; on macOS the menu bar click is reserved for the menu.
 - Closing the window hides it to the tray (*Close window to tray*, on by
-  default). Where the desktop does not show a tray icon (a GNOME session without
-  the AppIndicator extension, for example) launching the app again brings the
-  hidden window back, and *Close window to tray* can be turned off in Settings.
+  default). The main window starts at 430×640, is resizable, and remembers its
+  last size and position (`window` in `settings.json`); bounds saved on a screen
+  that is no longer attached are clamped back onto the current desktop. On
+  Wayland the compositor chooses top-level positions, so only the size is
+  restored and `positionSaved` is stored as false. The title bar is the native
+  one, titled `Hy2desk`. On GNOME, startup checks for an enabled
+  AppIndicator/status-notifier extension; when none is present the app treats
+  the tray as unavailable, disables *Close window to tray* and quits when the
+  window closes instead of hiding with no way back. Where a tray is available,
+  launching the app again also brings a hidden window back.
 - Only one instance runs. A second launch hands its `hysteria2://` argument to
   the first instance through `pending-link.txt` and exits; opening a link while
   the window is hidden brings it back with the Add a server dialog prefilled.
@@ -136,13 +154,19 @@ set manually.
 - On Linux, the first launch from the packaged app also writes a per-user
   `.desktop` entry (`~/.local/share/applications/hy2desk.desktop`) with the app
   icon and `StartupWMClass` so GNOME assigns the window its icon, and registers
-  the `hysteria2` / `hy2` URL schemes.
+  the `hysteria2` / `hy2` URL schemes. macOS declares the schemes in Info.plist
+  and receives them through the AWT open-URI handler (Apple Event), both when
+  the app is already running and when the link launches it.
 - Opening a link imports nothing until you press **Import** in the dialog.
 - *Start on login* writes a per-user entry: Windows `HKCU\...\Run`, a macOS
   LaunchAgent (`us.leaf3stones.hy2desk.plist`), or an XDG autostart file on
   Linux. It is only available from the packaged app.
-- Notifications appear only for a core crash and other failures, never for a
-  successful connection.
+- Notifications appear only for a connection failure or a core crash, never for
+  a successful connection. Windows and macOS use the tray notification (a click
+  opens the main window). Linux uses `notify-send` when libnotify is installed:
+  newer builds run it with `--wait --action=default=…` so selecting the action
+  opens the main window, while older builds fall back to a plain notification;
+  without notify-send the tray balloon is used.
 
 **Latency testing.** *Test latency* on a profile's ⋮ menu starts a throwaway
 core (`lazy: true`, random free ports), sends a `generate_204` request through
@@ -165,7 +189,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 
 | Group | Setting | Default | Meaning |
 | --- | --- | --- | --- |
-| Display | Show server address | Off | Show host and port under the profile name in the profile list |
+| Display | Show server address | Off | Show host and port on the status card and under the profile name in the profile list |
 | Display | Live traffic | Off | Show upload / download speed on the status card (from the counting relay) |
 | Display | Test latency on launch | Off | Measure profiles without a result when the app opens and sort fastest first |
 | Display | Theme | Follow system | Follow system / Light / Dark |
@@ -183,7 +207,12 @@ after a test; *Test latency on launch* only controls automatic measurement and
 sorting. Neither shows the server address — that stays behind *Show server
 address*.
 
-Settings are saved in `settings.json` in the user config directory.
+Settings and the remembered window bounds are saved in `settings.json` in the
+user config directory. On desktops where automatic system proxy is unsupported,
+the switch is disabled and the manual address stays available; a failed snapshot
+restore adds *Reset system proxy* to the system-proxy group. The About screen
+links to the Releases page and notes that profiles and passwords are stored in
+plain text in the user config folder.
 
 ## Profile fields
 
@@ -195,7 +224,7 @@ Settings are saved in `settings.json` in the user config directory.
 | Auth / password | userinfo | The Hysteria 2 password |
 | SNI | `sni` | Blank lets the core derive it from the server |
 | Obfuscation password | `obfs=salamander` + `obfs-password` | Blank means no obfuscation; other `obfs` types are rejected |
-| Allow insecure certificate | `insecure=1` (also `true`) | Skips TLS verification; shown with a warning in the editor |
+| Allow insecure certificate | `insecure=1` (also `true`) | Skips TLS verification; shows a warning in the editor and on the connected status card |
 | Brutal congestion control | `up` / `upmbps`, `down` / `downmbps` (third-party links) | Explicit switch plus upload/download Mbps; use about 80% of measured speed |
 | QUIC fast open | — | On by default; accepts each connection without waiting for the server to confirm the destination |
 
@@ -236,11 +265,14 @@ UI (Compose for Desktop, Material 3)
 unexpectedly. While `Connected`, core problems are non-blocking hints rather than
 state changes. Pressing the power button in `Error` retries the connection.
 
-**Connect sequence.** Pick the selected profile → find two internal free ports →
-write `session.yaml` (mode 0600 on POSIX) in the cache directory → start the
-core → wait up to 10 seconds for something to accept TCP on the internal HTTP
-port → bind the counting relay on preferred ports 8080 / 1080 → mark
-`Connected` → apply the system proxy when enabled.
+**Connect sequence.** Pick the selected profile → reserve two loopback ports →
+write `session.yaml` (mode 0600 on POSIX) in the cache directory → release the
+ports immediately before starting the core → wait up to 10 seconds for both
+internal HTTP and SOCKS5 listeners to accept TCP and for the core to stay alive
+after a 200 ms settle check (if a port was lost to another process the core
+exits on bind failure and the whole attempt is retried once with fresh ports) →
+bind the counting relay on preferred ports 8080 / 1080 → mark `Connected` →
+apply the system proxy when enabled.
 
 **Disconnect sequence.** Restore the system proxy if applied → stop the relay →
 SIGTERM the core, wait 3 seconds, SIGKILL if needed → delete the session YAML →
@@ -371,14 +403,19 @@ Workflows live in `.github/workflows/`:
   - `prune`: runs after the others and keeps only the newest three runs of
     `build.yml` with `scripts/prune-runs.sh`.
 - **`dco.yml`** — runs `scripts/check-dco.sh` on every pull request; no GitHub App
-  is involved. Keeps the newest runs with `scripts/prune-runs.sh`.
+  is involved. A separate prune job (same-repository pull requests only, running
+  the script checked out from the default branch) keeps the newest runs with
+  `scripts/prune-runs.sh`.
 - **`release.yml`** — triggered by a `v*` tag: builds all four packages, runs the
   packaged self-test, generates `SHA256SUMS.txt` and `BUILD-INFO.txt` (tag,
   commit, core version), and creates the GitHub Release with those assets. Its
   final step prunes older release runs with `scripts/prune-runs.sh`.
 
 Every workflow keeps only the newest three runs of itself (and their logs and
-artifacts); older runs are deleted by `scripts/prune-runs.sh`.
+artifacts); older runs are deleted by `scripts/prune-runs.sh`. Workflow tokens
+are read-only by default; `actions: write` is granted only to prune jobs (which
+do not run on pull requests in `build.yml`) and `contents: write` only to the
+release publish job.
 
 Artifact names: `hy2desk-0.1.0.msi`, `hy2desk-0.1.0-arm64.dmg`,
 `hy2desk-0.1.0-x64.dmg`, `hy2desk_0.1.0-1_amd64.deb`. Builds are not code-signed
@@ -413,9 +450,14 @@ yet; there is no attestation step.
   in About.
 - **Secrets at rest.** `profiles.json` (including passwords and obfuscation
   passwords) is stored in plain text in the user's config directory, the same
-  trust model as Hy2droid. Session YAMLs are in the cache directory with mode
-  0600 on POSIX, deleted on disconnect, and stale ones are removed on the next
-  connect. `proxy-state.json` stores the system proxy snapshot, not secrets.
+  trust model as Hy2droid. On POSIX the config, cache, log and session
+  directories are 0700; `profiles.json`, settings, `proxy-state.json`, pending
+  links, session and latency-probe YAMLs, app/core logs and exported zips are
+  0600. Session and probe YAMLs are deleted on disconnect/finish, and stale
+  session files are removed on the next launch. `proxy-state.json` stores the
+  system proxy snapshot: on macOS only the enabled/server/port fields needed to
+  restore are persisted, never the proxy's own username or password. Core logs
+  stop growing at 1 MB per session.
 - **Local proxy has no password.** The HTTP and SOCKS5 listeners are bound to
   `127.0.0.1` without authentication so system-proxy users are not asked for a
   password. Any process or local user able to connect to loopback while Hy2desk
@@ -471,7 +513,9 @@ allowed to change network services; on Windows the current user's registry key i
 used and no elevation is needed.
 
 **My system proxy is stuck after a crash.** On the next launch Hy2desk restores
-`proxy-state.json` automatically. If the app cannot start, delete
+`proxy-state.json` automatically; if that restore fails, Settings keeps a
+*Reset system proxy* row that retries using the saved snapshot. If the app cannot
+start, delete
 `proxy-state.json` after restoring the proxy by hand: Windows Settings → Network
 & Internet → Proxy (turn off "Use a proxy server"); macOS System Settings →
 Network → the service → Details → Proxies; GNOME `gsettings set
@@ -490,9 +534,11 @@ the actual address in Settings (and uses it for the system proxy). Nothing needs
 to be configured.
 
 **No tray icon on Linux.** Ubuntu's GNOME shows the tray icon through its
-AppIndicator extension; a minimal GNOME/Wayland session without legacy tray
-support may not show it. The app still works: launch Hy2desk again to bring a
-hidden window back, or turn off *Close window to tray* in Settings.
+AppIndicator extension. Hy2desk checks for an enabled AppIndicator / tray
+extension at startup and, when none is found, disables *Close window to tray*
+and quits when the window closes. On a desktop where the extension state could
+not be determined, launching Hy2desk again brings the hidden window back, or
+turn off *Close window to tray* in Settings.
 
 **Where are my profiles and settings?** In the per-user config directory listed
 in [How it works](#how-it-works): `profiles.json`, `settings.json`,
@@ -567,7 +613,7 @@ marketing version and architecture (`hy2desk-0.1.0-arm64.dmg` /
 No telemetry, no crash reporting, no automatic update check. Network traffic
 goes only to your Hysteria server (and through it to the latency-probe
 `generate_204` endpoints when you test latency). Updates are a manual download
-from Releases.
+from Releases; the About screen links to the Releases page.
 
 ### How do I move my profiles to another computer?
 

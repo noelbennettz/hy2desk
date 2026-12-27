@@ -221,6 +221,27 @@ private fun NavRow(title: String, subtitle: String?, onClick: () -> Unit) {
 }
 
 @Composable
+private fun ResetProxyRow(onReset: () -> Unit) {
+    val s = LocalStrings.current
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(s["reset_system_proxy"], fontSize = 14.sp)
+            Text(
+                s["reset_system_proxy_summary"],
+                fontSize = 11.5.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 1.dp),
+            )
+        }
+        TextButton(onClick = onReset) { Text(s["retry"], fontSize = 12.5.sp) }
+    }
+}
+
+@Composable
 private fun Note(text: String) {
     Text(
         text,
@@ -240,6 +261,7 @@ fun SettingsScreen(
     val s = LocalStrings.current
     val settings by vm.settings.collectAsState()
     val ports by vm.ports.collectAsState()
+    val proxyResetNeeded by vm.proxyResetNeeded.collectAsState()
     val colors = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize()) {
@@ -296,7 +318,8 @@ fun SettingsScreen(
             Group {
                 SwitchRow(
                     s["settings_auto_proxy"], s["settings_auto_proxy_summary"],
-                    settings.autoSystemProxy, vm::setAutoSystemProxy,
+                    settings.autoSystemProxy && vm.peerSupported, vm::setAutoSystemProxy,
+                    enabled = vm.peerSupported,
                 )
                 RowDivider()
                 if (!vm.peerSupported) {
@@ -314,6 +337,10 @@ fun SettingsScreen(
                     "127.0.0.1:${ports.socks}",
                     onCopy = { vm.copyText("127.0.0.1:${ports.socks}") },
                 )
+                if (proxyResetNeeded) {
+                    RowDivider()
+                    ResetProxyRow(onReset = vm::resetSystemProxy)
+                }
             }
 
             SectionHeader(s["section_general"])
@@ -412,6 +439,14 @@ fun EditScreen(vm: AppViewModel, profileId: String?, onDone: () -> Unit) {
                 SwitchRow(s["field_brutal"], null, brutal, { brutal = it })
                 RowDivider()
                 SwitchRow(s["field_fast_open"], s["field_fast_open_summary"], fastOpen, { fastOpen = it })
+            }
+            if (insecure) {
+                Text(
+                    s["field_insecure_warning"],
+                    color = colors.error,
+                    fontSize = 11.5.sp,
+                    modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
+                )
             }
             if (brutal) {
                 Spacer(Modifier.height(10.dp))
@@ -545,10 +580,22 @@ fun AboutScreen(onBack: () -> Unit, onLicenses: () -> Unit) {
             )
             Spacer(Modifier.height(14.dp))
             Text(s["about_text"], fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                s["about_storage_note"],
+                fontSize = 12.5.sp,
+                lineHeight = 19.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
             Spacer(Modifier.height(18.dp))
             Group {
                 NavRow(s["about_source"], AppInfo.SOURCE_URL, onClick = {
                     quiet { uriHandler.openUri(AppInfo.SOURCE_URL) }
+                })
+                RowDivider()
+                NavRow(s["about_releases"], AppInfo.RELEASES_URL, onClick = {
+                    quiet { uriHandler.openUri(AppInfo.RELEASES_URL) }
                 })
                 RowDivider()
                 NavRow(s["about_third_party"], null, onClick = onLicenses)

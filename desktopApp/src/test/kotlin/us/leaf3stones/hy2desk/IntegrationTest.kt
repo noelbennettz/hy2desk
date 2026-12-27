@@ -8,6 +8,7 @@ import org.junit.Before
 import org.junit.BeforeClass
 import org.junit.Test
 import us.leaf3stones.hy2desk.core.CoreProcess
+import us.leaf3stones.hy2desk.core.reserveLoopbackPorts
 import us.leaf3stones.hy2desk.data.HysteriaConfigBuilder
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.proxy.LocalProxy
@@ -132,7 +133,9 @@ class IntegrationTest {
             auth = "testpass",
             insecure = true,
         )
-        val (internalSocks, internalHttp) = CoreProcess.freePorts()!!
+        val reserved = reserveLoopbackPorts()!!
+        val internalSocks = reserved.socksPort
+        val internalHttp = reserved.httpPort
         val clientConfig = dir.resolve("client.yaml")
         Files.writeString(
             clientConfig,
@@ -144,6 +147,7 @@ class IntegrationTest {
                 lazy = true,
             ),
         )
+        reserved.close()
         val coreLog = StringBuilder()
         val c = CoreProcess(binary)
         core = c
@@ -154,9 +158,15 @@ class IntegrationTest {
                 onExit = {},
             ),
         )
-        assertTrue("core did not listen: $coreLog", CoreProcess.awaitListening(internalHttp, 15_000) { c.isAlive })
+        assertTrue(
+            "core did not listen: $coreLog",
+            CoreProcess.awaitListening(listOf(internalHttp, internalSocks), 15_000) { c.isAlive },
+        )
 
-        val (preferredHttp, preferredSocks) = CoreProcess.freePorts()!!
+        val relayReserved = reserveLoopbackPorts()!!
+        val preferredHttp = relayReserved.httpPort
+        val preferredSocks = relayReserved.socksPort
+        relayReserved.close()
         val proxy = LocalProxy()
         relay = proxy
         assertTrue(proxy.start(preferredHttp, preferredSocks, internalHttp, internalSocks))

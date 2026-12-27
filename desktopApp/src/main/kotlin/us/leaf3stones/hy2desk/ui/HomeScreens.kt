@@ -32,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,19 +102,18 @@ fun HomeScreen(
     }
     val activeProfile = profiles.firstOrNull { it.id == activeId }
     val selectedProfile = profiles.firstOrNull { it.id == selectedId }
+    val activeName = activeProfile?.let { it.name.ifBlank { it.authority } }.orEmpty()
+    val activeLatency = activeProfile?.let { latency[it.id] }
+    val activeLatencyKnown = activeProfile != null && latency.containsKey(activeProfile.id)
+    val showProxyState = settings.showAddress || settings.liveTraffic || activeLatencyKnown
     val colors = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = s["app_name"],
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
             IconButton(onClick = onSettings) {
                 Icon(HyIcons.Settings, contentDescription = s["settings_title"], tint = colors.onSurfaceVariant)
             }
@@ -150,11 +150,11 @@ fun HomeScreen(
                     is TunnelState.Connected -> {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                activeProfile?.name.orEmpty(),
+                                activeName,
                                 color = colors.onSurfaceVariant,
                                 fontSize = 14.sp,
                             )
-                            if (settings.showAddress) {
+                            if (showProxyState) {
                                 Spacer(Modifier.width(8.dp))
                                 ProxyPill(
                                     text = if (proxyApplied) s["system_proxy_set"] else s["system_proxy_not_set"],
@@ -162,25 +162,45 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        if (settings.liveTraffic) {
+                        if (activeProfile != null &&
+                            (settings.showAddress || settings.liveTraffic || activeLatencyKnown)
+                        ) {
                             Spacer(Modifier.height(12.dp))
                             HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
                             Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                val ms = activeProfile?.let { latency[it.id] }
-                                if (ms != null) {
-                                    Metric(s["latency_label"], "$ms ms")
-                                }
-                                Metric(
-                                    s["live_traffic"],
-                                    "↑ ${formatRate(stats.txRate)} · ↓ ${formatRate(stats.rxRate)}",
+                            if (settings.showAddress) {
+                                Text(
+                                    activeProfile.authority,
+                                    color = colors.onSurfaceVariant,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = FontFamily.Monospace,
                                 )
+                            }
+                            if (settings.showAddress && (settings.liveTraffic || activeLatencyKnown)) {
+                                Spacer(Modifier.height(10.dp))
+                            }
+                            if (settings.liveTraffic || activeLatencyKnown) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    if (activeLatencyKnown) {
+                                        val ms = activeLatency
+                                        Metric(
+                                            s["latency_label"],
+                                            if (ms != null) "$ms ms" else s["latency_failed"],
+                                        )
+                                    }
+                                    if (settings.liveTraffic) {
+                                        Metric(
+                                            s["live_traffic"],
+                                            "↑ ${formatRate(stats.txRate)} · ↓ ${formatRate(stats.rxRate)}",
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                     is TunnelState.Connecting, is TunnelState.Disconnecting -> {
                         Text(
-                            selectedProfile?.name.orEmpty(),
+                            selectedProfile?.let { it.name.ifBlank { it.authority } }.orEmpty(),
                             color = colors.onSurfaceVariant,
                             fontSize = 14.sp,
                         )
@@ -196,6 +216,9 @@ fun HomeScreen(
         }
 
         // ---- non-blocking hints ------------------------------------------
+        if (state is TunnelState.Connected && activeProfile?.insecure == true) {
+            HintRow(text = s["field_insecure_warning"], color = WarningColor)
+        }
         if (state is TunnelState.Connected && problem != null) {
             HintRow(text = s[problemHintKey(problem!!)], color = WarningColor)
         }
@@ -235,7 +258,7 @@ fun HomeScreen(
                         latencyMs = latency[profile.id],
                         latencyKnown = latency.containsKey(profile.id),
                         latencyTesting = profile.id in latencyTesting,
-                        onSelect = { vm.selectProfile(profile.id) },
+                        onSelect = { vm.chooseProfile(profile.id) },
                         onTestLatency = { vm.testLatency(profile.id) },
                         onEdit = { onEditProfile(profile.id) },
                         onShare = { vm.shareProfile(profile) },
@@ -359,7 +382,7 @@ private fun ProfileRow(
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        profile.name,
+                        profile.name.ifBlank { profile.authority },
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -477,6 +500,12 @@ fun AddProfileDialog(
         fontSize = 14.sp,
         lineHeight = 20.sp,
     )
+    LaunchedEffect(Unit) {
+        if (text.isBlank()) {
+            val fromClip = clipboard.getText()?.text
+            us.leaf3stones.hy2desk.data.HysteriaUri.extractLink(fromClip)?.let { text = it }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,

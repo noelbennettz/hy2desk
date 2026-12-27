@@ -8,8 +8,6 @@ on:
 
 permissions:
   contents: read
-  # scripts/prune-runs.sh deletes old workflow runs to keep only the newest three.
-  actions: write
 
 jobs:
   checks:
@@ -114,8 +112,12 @@ jobs:
 
   prune:
     needs: [ checks, test, package ]
-    if: always()
+    if: always() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      # scripts/prune-runs.sh deletes old workflow runs to keep only the newest three.
+      actions: write
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Prune old workflow runs

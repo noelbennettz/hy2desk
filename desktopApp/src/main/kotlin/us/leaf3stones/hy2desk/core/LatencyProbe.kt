@@ -26,7 +26,9 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
     /** Returns the measured latency in ms, or null when the probe failed. */
     suspend fun measure(profile: Profile): Int? = withContext(Dispatchers.IO) {
         if (profile.server.isBlank()) return@withContext null
-        val (socksPort, httpPort) = CoreProcess.freePorts() ?: return@withContext null
+        val reserved = reserveLoopbackPorts() ?: return@withContext null
+        val socksPort = reserved.socksPort
+        val httpPort = reserved.httpPort
         val configFile = AppPaths.sessionDir.resolve("latency-${UUID.randomUUID()}.yaml").toFile()
         activeConfigs.add(configFile.absolutePath)
         clearStaleConfigs()
@@ -40,9 +42,16 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
                     lazy = true,
                 ),
             )
+            AppPaths.restrictFile(configFile.toPath())
+            reserved.close()
             val process = startCore(configFile) ?: return@withContext null
             try {
-                if (!awaitListening(process, httpPort)) return@withContext null
+                val listening = CoreProcess.awaitListening(
+                    port = httpPort,
+                    timeoutMs = STARTUP_TIMEOUT_MS,
+                    alive = { process.isAlive },
+                )
+                if (!listening) return@withContext null
                 PROBE_TARGETS.firstNotNullOfOrNull { roundTrip(httpPort, it) }
             } finally {
                 stop(process)
@@ -51,6 +60,7 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
             AppPaths.log("latency probe failed: ${e.message}")
             null
         } finally {
+            reserved.close()
             activeConfigs.remove(configFile.absolutePath)
             configFile.delete()
         }
@@ -113,24 +123,6 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
         null
     }
 
-    private fun awaitListening(process: Process, port: Int): Boolean {
-        val deadline = System.currentTimeMillis() + STARTUP_TIMEOUT_MS
-        while (System.currentTimeMillis() < deadline) {
-            if (!process.isAlive) return false
-            try {
-                Socket().use { it.connect(InetSocketAddress(LOOPBACK, port), CONNECT_TIMEOUT_MS) }
-                return true
-            } catch (_: Exception) {
-                try {
-                    Thread.sleep(POLL_INTERVAL_MS)
-                } catch (_: InterruptedException) {
-                    return false
-                }
-            }
-        }
-        return false
-    }
-
     private fun drainQuietly(process: Process) {
         Thread {
             try {
@@ -154,7 +146,6 @@ class LatencyProbe(private val binary: java.nio.file.Path) {
         private const val STARTUP_TIMEOUT_MS = 5_000L
         private const val READ_TIMEOUT_MS = 3_000
         private const val CONNECT_TIMEOUT_MS = 800
-        private const val POLL_INTERVAL_MS = 50L
         private const val REAP_TIMEOUT_MS = 1_500L
 
         private val PROBE_TARGETS = listOf(

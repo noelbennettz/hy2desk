@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.data.ProfileStore
@@ -11,7 +12,10 @@ import us.leaf3stones.hy2desk.data.ProxySnapshot
 import us.leaf3stones.hy2desk.data.ProxyStateStore
 import us.leaf3stones.hy2desk.data.Settings
 import us.leaf3stones.hy2desk.data.SettingsStore
+import us.leaf3stones.hy2desk.data.WindowBounds
 import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 
 class StoresTest {
     private val dir = Files.createTempDirectory("hy2desk-stores")
@@ -27,6 +31,7 @@ class StoresTest {
         assertTrue(settings.closeToTray)
         assertEquals("system", settings.theme)
         assertEquals("system", settings.language)
+        assertNull(settings.window)
         val resolved = us.leaf3stones.hy2desk.i18n.Strings.resolve("system")
         assertTrue(resolved in us.leaf3stones.hy2desk.i18n.Strings.LANGUAGES)
     }
@@ -49,6 +54,7 @@ class StoresTest {
             showAddress = true, liveTraffic = true, autoTestLatency = true, theme = "light",
             language = "zh-TW", autoSystemProxy = false, autostart = true, closeToTray = false,
             selectedProfileId = "id-2",
+            window = WindowBounds(x = 120, y = 80, width = 460, height = 640, positionSaved = false),
         )
         val settingsStore = SettingsStore(dir.resolve("settings.json"))
         settingsStore.save(settings)
@@ -68,5 +74,40 @@ class StoresTest {
         assertEquals(snapshot, state.load())
         state.clear()
         assertNull(state.load())
+    }
+
+    @Test
+    fun `wayland sessions are detected from the environment`() {
+        assumeTrue(AppPaths.os == "linux")
+        assertTrue(AppPaths.isWaylandSession { key -> if (key == "XDG_SESSION_TYPE") "wayland" else null })
+        assertTrue(AppPaths.isWaylandSession { key -> if (key == "WAYLAND_DISPLAY") "wayland-0" else null })
+        assertFalse(
+            AppPaths.isWaylandSession { key ->
+                when (key) {
+                    "XDG_SESSION_TYPE" -> "x11"
+                    "WAYLAND_DISPLAY" -> "wayland-0"
+                    else -> null
+                }
+            },
+        )
+        assertFalse(AppPaths.isWaylandSession { null })
+    }
+
+    @Test
+    fun `posix profile, settings and proxy snapshot files are private`() {
+        assumeTrue(Files.getFileStore(dir).supportsFileAttributeView("posix"))
+        val privateDir = Files.createTempDirectory("hy2desk-private")
+        val profiles = privateDir.resolve("profiles.json")
+        ProfileStore(profiles).save(listOf(Profile(id = "1", name = "Home", server = "host", auth = "secret")))
+        val settings = privateDir.resolve("settings.json")
+        SettingsStore(settings).save(Settings())
+        val state = privateDir.resolve("proxy-state.json")
+        ProxyStateStore(state).save(ProxySnapshot(platform = "linux", data = mapOf("gnome:mode" to "'manual'")))
+        val ownerOnly = PosixFilePermissions.fromString("rw-------")
+        for (file in listOf(profiles, settings, state)) {
+            assertEquals("permissions of $file", ownerOnly, Files.getPosixFilePermissions(file))
+        }
+        assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(privateDir))
+        assertTrue(PosixFilePermission.OWNER_READ in Files.getPosixFilePermissions(profiles))
     }
 }

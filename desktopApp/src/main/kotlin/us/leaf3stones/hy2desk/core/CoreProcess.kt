@@ -9,6 +9,8 @@ import java.net.Socket
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
+private const val LOOPBACK = "127.0.0.1"
+
 /** Lifecycle state of the local proxy session. */
 sealed interface TunnelState {
     data object Idle : TunnelState
@@ -83,8 +85,6 @@ class CoreProcess(private val binary: Path) {
     }
 
     companion object {
-        private const val LOOPBACK = "127.0.0.1"
-
         /**
          * A core left running by a force-quit or crash of an older instance has
          * our session file on its command line. Stop those before starting a new
@@ -93,12 +93,15 @@ class CoreProcess(private val binary: Path) {
         fun killOrphanCores() {
             try {
                 val marker = AppPaths.sessionDir.toString()
+                val binary = AppPaths.coreBinaryPath.toString()
                 val self = ProcessHandle.current().pid()
                 var killed = 0
                 ProcessHandle.allProcesses().forEach { handle ->
                     if (handle.pid() == self) return@forEach
                     val cmd = handle.info().commandLine().orElse("")
-                    val looksLikeCore = cmd.lowercase().contains("hysteria") && cmd.contains(marker)
+                    // Only a process started from our extracted core binary with
+                    // a config file inside our private session directory.
+                    val looksLikeCore = cmd.contains(binary) && cmd.contains(marker)
                     if (looksLikeCore && handle.isAlive) {
                         handle.destroy()
                         killed++
@@ -110,32 +113,96 @@ class CoreProcess(private val binary: Path) {
             }
         }
 
-        /** Wait until something accepts TCP connections on loopback:[port]. */
-        fun awaitListening(port: Int, timeoutMs: Long = 10_000, alive: () -> Boolean = { true }): Boolean {
+        /**
+         * Wait until every loopback [port] accepts TCP and the process is still
+         * alive after a short settle delay. The settle check catches a core that
+         * lost a port race to another process and exited on bind failure before
+         * the relay forwards any traffic to that port.
+         */
+        fun awaitListening(
+            ports: List<Int>,
+            timeoutMs: Long = 10_000,
+            settleMs: Long = 200,
+            alive: () -> Boolean = { true },
+        ): Boolean {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (System.currentTimeMillis() < deadline) {
                 if (!alive()) return false
-                try {
-                    Socket().use { it.connect(InetSocketAddress(LOOPBACK, port), 400) }
-                    return true
-                } catch (_: Exception) {
-                    try {
-                        Thread.sleep(60)
-                    } catch (_: InterruptedException) {
-                        return false
+                if (ports.all { canConnect(it) }) {
+                    if (settleMs > 0) {
+                        try {
+                            Thread.sleep(settleMs)
+                        } catch (_: InterruptedException) {
+                            return false
+                        }
                     }
+                    return alive() && ports.all { canConnect(it) }
+                }
+                try {
+                    Thread.sleep(60)
+                } catch (_: InterruptedException) {
+                    return false
                 }
             }
             return false
         }
 
-        /** A pair of distinct free loopback ports. */
-        fun freePorts(): Pair<Int, Int>? = try {
-            ServerSocket(0).use { first ->
-                ServerSocket(0).use { second -> first.localPort to second.localPort }
-            }
-        } catch (_: IOException) {
-            null
+        fun awaitListening(
+            port: Int,
+            timeoutMs: Long = 10_000,
+            settleMs: Long = 200,
+            alive: () -> Boolean = { true },
+        ): Boolean = awaitListening(listOf(port), timeoutMs, settleMs, alive)
+
+        private fun canConnect(port: Int): Boolean = try {
+            Socket().use { it.connect(InetSocketAddress(LOOPBACK, port), 400) }
+            true
+        } catch (_: Exception) {
+            false
         }
     }
+}
+
+/**
+ * Two loopback ports held bound while the session YAML is prepared. Callers
+ * close the reservation immediately before starting the core so the window in
+ * which another local process could take the ports is as small as possible.
+ */
+class PortReservation internal constructor(
+    private val socks: ServerSocket,
+    private val http: ServerSocket,
+) : AutoCloseable {
+    val socksPort: Int = socks.localPort
+    val httpPort: Int = http.localPort
+
+    @Volatile
+    private var closed = false
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        try {
+            socks.close()
+        } catch (_: Exception) {
+        }
+        try {
+            http.close()
+        } catch (_: Exception) {
+        }
+    }
+}
+
+/** Reserve a distinct pair of loopback ports for the core's internal listeners. */
+fun reserveLoopbackPorts(): PortReservation? = try {
+    val socks = ServerSocket()
+    socks.bind(InetSocketAddress(LOOPBACK, 0))
+    val http = try {
+        ServerSocket().apply { bind(InetSocketAddress(LOOPBACK, 0)) }
+    } catch (e: Exception) {
+        socks.close()
+        throw e
+    }
+    PortReservation(socks, http)
+} catch (_: IOException) {
+    null
 }

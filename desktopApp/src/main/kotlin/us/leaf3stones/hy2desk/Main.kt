@@ -9,21 +9,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import javax.imageio.ImageIO
+import javax.swing.SwingUtilities
 import us.leaf3stones.hy2desk.core.TunnelState
+import us.leaf3stones.hy2desk.data.HysteriaUri
+import us.leaf3stones.hy2desk.data.WindowBounds
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.i18n.Translator
+import us.leaf3stones.hy2desk.platform.DeepLink
+import us.leaf3stones.hy2desk.platform.Notifier
 import us.leaf3stones.hy2desk.platform.SingleInstance
-import us.leaf3stones.hy2desk.platform.SwingTrayMenu
+import us.leaf3stones.hy2desk.platform.TrayCommand
+import us.leaf3stones.hy2desk.platform.TrayMenu
+import us.leaf3stones.hy2desk.platform.TraySupport
 import us.leaf3stones.hy2desk.ui.App
 import java.awt.Dimension
+import java.awt.GraphicsEnvironment
 import java.awt.Image
-import java.awt.MouseInfo
-import java.awt.Point
+import java.awt.Rectangle
 import java.awt.SystemTray
 import java.awt.TrayIcon
 import java.awt.event.MouseAdapter
@@ -41,10 +50,28 @@ private fun trayIconName(state: TunnelState): String = when (state) {
     else -> "tray-off.png"
 }
 
-private fun eventPoint(event: MouseEvent): Point = try {
-    event.locationOnScreen
-} catch (_: Exception) {
-    MouseInfo.getPointerInfo()?.location ?: Point(0, 0)
+/** Put a saved window back on a connected screen, or centre it on the primary screen. */
+private fun clampWindowBounds(saved: WindowBounds): Rectangle {
+    val screens = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        .map { it.defaultConfiguration.bounds }
+    val primary = screens.firstOrNull()
+        ?: return Rectangle(saved.x, saved.y, saved.width.coerceAtLeast(380), saved.height.coerceAtLeast(540))
+    val maxWidth = screens.maxOf { it.width }
+    val maxHeight = screens.maxOf { it.height }
+    val width = saved.width.coerceIn(380, maxWidth)
+    val height = saved.height.coerceIn(540, maxHeight)
+    val rect = Rectangle(saved.x, saved.y, width, height)
+    val visible = screens.any { screen ->
+        val overlap = screen.intersection(rect)
+        overlap.width >= 120 && overlap.height >= 120
+    }
+    if (visible) return rect
+    return Rectangle(
+        primary.x + (primary.width - width) / 2,
+        primary.y + (primary.height - height) / 2,
+        width.coerceAtMost(primary.width),
+        height.coerceAtMost(primary.height),
+    )
 }
 
 @Suppress("DEPRECATION")
@@ -77,21 +104,55 @@ fun main(args: Array<String>) {
         return
     }
 
-    val trayAvailable = SystemTray.isSupported()
+    val trayAvailable = TraySupport.isAvailable()
     AppPaths.log("starting Hy2desk ${AppInfo.VERSION} os=${AppPaths.os} tray=$trayAvailable")
 
     application {
         val vm = remember { AppViewModel(initialLink = initialLink, traySupported = trayAvailable) }
         var windowVisible by remember { mutableStateOf(true) }
         var appWindow by remember { mutableStateOf<java.awt.Window?>(null) }
-        val windowState = rememberWindowState(width = 430.dp, height = 680.dp)
+        val savedWindow = remember { vm.settings.value.window }
+        val onWayland = remember { AppPaths.isWaylandSession() }
+        val initialBounds = remember { savedWindow?.let { clampWindowBounds(it) } }
+        val windowState = rememberWindowState(
+            position = if (initialBounds != null && !onWayland && savedWindow?.positionSaved == true) {
+                WindowPosition(initialBounds.x.dp, initialBounds.y.dp)
+            } else {
+                WindowPosition.PlatformDefault
+            },
+            size = if (initialBounds != null) {
+                DpSize(initialBounds.width.dp, initialBounds.height.dp)
+            } else {
+                DpSize(430.dp, 640.dp)
+            },
+        )
         val appIcon = painterResource("icons/app-icon.png")
 
         val settings by vm.settings.collectAsState()
         val state by vm.tunnelState.collectAsState()
         val profiles by vm.profiles.collectAsState()
         val activeId by vm.activeProfileId.collectAsState()
+        val selectedId by vm.selectedId.collectAsState()
         val s = remember(settings.language) { Translator(Strings.resolve(settings.language)) }
+
+        fun saveWindowBounds() {
+            val window = appWindow ?: return
+            if (window.width < 200 || window.height < 200) return
+            val previous = vm.settings.value.window
+            val bounds = if (AppPaths.isWaylandSession()) {
+                // Wayland compositors choose top-level positions; keep only size.
+                WindowBounds(
+                    x = previous?.x ?: 0,
+                    y = previous?.y ?: 0,
+                    width = window.width,
+                    height = window.height,
+                    positionSaved = previous?.positionSaved ?: false,
+                )
+            } else {
+                WindowBounds(window.x, window.y, window.width, window.height, positionSaved = true)
+            }
+            vm.saveWindowBounds(bounds)
+        }
 
         fun showMain(openSettings: Boolean = false) {
             windowVisible = true
@@ -103,32 +164,21 @@ fun main(args: Array<String>) {
             }
         }
 
+        fun toggleMain() {
+            if (windowVisible) {
+                saveWindowBounds()
+                windowVisible = false
+            } else {
+                showMain()
+            }
+        }
+
         fun quit() {
+            saveWindowBounds()
+            Notifier.shutdown()
             vm.shutdown()
             instance.release()
             exitApplication()
-        }
-
-        fun openTrayMenu(point: Point) {
-            val currentSettings = vm.settings.value
-            val translator = Translator(Strings.resolve(currentSettings.language))
-            val currentProfiles = vm.profiles.value
-            val activeName = currentProfiles.firstOrNull { it.id == vm.activeProfileId.value }?.name.orEmpty()
-            SwingTrayMenu.showForTray(
-                anchor = point,
-                state = vm.tunnelState.value,
-                activeName = activeName,
-                profiles = currentProfiles,
-                selectedId = vm.selectedId.value,
-                s = translator,
-                theme = currentSettings.theme,
-                onConnect = { vm.connect() },
-                onDisconnect = { vm.disconnect() },
-                onSelectProfile = { id -> vm.selectProfile(id) },
-                onOpen = { showMain() },
-                onSettings = { showMain(openSettings = true) },
-                onQuit = { quit() },
-            )
         }
 
         val trayIcon: TrayIcon? = remember {
@@ -138,31 +188,17 @@ fun main(args: Array<String>) {
                 try {
                     TrayIcon(loadTrayImage("tray-off.png"), "Hy2desk", null).also { icon ->
                         icon.isImageAutoSize = true
+                        // Fires on macOS menu clicks and on a clicked balloon message.
+                        icon.addActionListener { showMain() }
                         icon.addMouseListener(object : MouseAdapter() {
-                            private var lastMenuAt = 0L
-
-                            private fun openMenuOnce(e: MouseEvent) {
-                                val now = System.currentTimeMillis()
-                                if (now - lastMenuAt < 250) return
-                                lastMenuAt = now
-                                openTrayMenu(eventPoint(e))
-                            }
-
-                            override fun mousePressed(e: MouseEvent) {
-                                if (e.isPopupTrigger || e.button == MouseEvent.BUTTON3) openMenuOnce(e)
-                            }
-
-                            override fun mouseReleased(e: MouseEvent) {
-                                if (e.isPopupTrigger) openMenuOnce(e)
-                            }
-
                             override fun mouseClicked(e: MouseEvent) {
                                 if (e.isPopupTrigger) return
-                                if (e.button == MouseEvent.BUTTON1) {
-                                    showMain()
-                                } else if (e.button == MouseEvent.BUTTON3) {
-                                    openMenuOnce(e)
-                                }
+                                if (e.button != MouseEvent.BUTTON1) return
+                                // On macOS the menu bar icon opens the native menu on click.
+                                if (AppPaths.os == "macos") return
+                                // The first click of a double click toggles once; the
+                                // ActionListener above brings the window forward then.
+                                if (e.clickCount == 1) toggleMain()
                             }
                         })
                         SystemTray.getSystemTray().add(icon)
@@ -180,31 +216,59 @@ fun main(args: Array<String>) {
             }
         }
 
-        LaunchedEffect(trayIcon, state, activeId, profiles, settings.language) {
+        LaunchedEffect(trayIcon, state, activeId, selectedId, profiles, settings.language) {
             if (trayIcon != null) {
                 loadTrayImage(trayIconName(state))?.let { trayIcon.image = it }
-                val activeName = profiles.firstOrNull { it.id == activeId }?.name.orEmpty()
+                val activeName = profiles.firstOrNull { it.id == activeId }
+                    ?.let { it.name.ifBlank { it.authority } }
+                    .orEmpty()
                 trayIcon.toolTip = if (state is TunnelState.Connected) {
-                    s.t("tray_connected", activeName)
+                    s.t("tray_connected", activeName.ifBlank { "Hy2desk" })
                 } else {
                     "Hy2desk"
                 }
+                trayIcon.popupMenu = TrayMenu.buildPopupMenu(
+                    entries = TrayMenu.entries(state, activeName, activeId, selectedId, profiles, s),
+                    onCommand = { command ->
+                        when (command) {
+                            TrayCommand.Connect -> vm.connect()
+                            TrayCommand.Disconnect -> vm.disconnect()
+                            TrayCommand.Open -> showMain()
+                            TrayCommand.Settings -> showMain(openSettings = true)
+                            TrayCommand.Quit -> quit()
+                        }
+                    },
+                    onSelectProfile = { id -> vm.chooseProfile(id) },
+                )
             }
         }
 
         LaunchedEffect(trayIcon) {
             vm.notifications.collect { n ->
-                try {
-                    trayIcon?.displayMessage(
-                        n.title,
-                        n.message,
-                        if (n.error) TrayIcon.MessageType.ERROR else TrayIcon.MessageType.INFO,
-                    )
-                } catch (_: Exception) {
+                val label = Translator(Strings.resolve(vm.settings.value.language))["tray_open"]
+                val shown = Notifier.showLinux(n.title, n.message, n.error, label) {
+                    SwingUtilities.invokeLater { showMain() }
+                }
+                if (!shown) {
+                    try {
+                        trayIcon?.displayMessage(
+                            n.title,
+                            n.message,
+                            if (n.error) TrayIcon.MessageType.ERROR else TrayIcon.MessageType.INFO,
+                        )
+                    } catch (_: Exception) {
+                    }
                 }
             }
         }
 
+        LaunchedEffect(Unit) {
+            DeepLink.installMacOpenUriHandler { link ->
+                val extracted = HysteriaUri.extractLink(link)
+                if (extracted != null) vm.acceptExternalLink(extracted)
+                else AppPaths.log("ignored open-URI event without a hysteria2 link")
+            }
+        }
         LaunchedEffect(Unit) {
             vm.incomingLink.collect { link ->
                 if (link != null) showMain()
@@ -216,6 +280,7 @@ fun main(args: Array<String>) {
 
         Window(
             onCloseRequest = {
+                saveWindowBounds()
                 if (vm.settings.value.closeToTray && trayAvailable) {
                     windowVisible = false
                 } else {

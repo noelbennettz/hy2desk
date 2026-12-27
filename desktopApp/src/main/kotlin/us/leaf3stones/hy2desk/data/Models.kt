@@ -9,6 +9,20 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 
+/** Last main-window geometry in screen pixels. */
+@Serializable
+data class WindowBounds(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    /**
+     * False when the compositor chooses the position (Wayland); x/y are then
+     * ignored on restore and only width/height are applied.
+     */
+    val positionSaved: Boolean = true,
+)
+
 /** App preferences. Everything noisy is off by default, matching Hy2droid. */
 @Serializable
 data class Settings(
@@ -23,6 +37,7 @@ data class Settings(
     val autostart: Boolean = false,
     val closeToTray: Boolean = true,
     val selectedProfileId: String? = null,
+    val window: WindowBounds? = null,
 )
 
 /** Snapshot of the system proxy settings before hy2desk changed them. */
@@ -44,8 +59,10 @@ object AppJson {
 
 private fun writeAtomically(path: Path, text: String) {
     Files.createDirectories(path.parent)
+    AppPaths.restrictDir(path.parent)
     val tmp = path.resolveSibling(path.fileName.toString() + ".tmp")
     Files.writeString(tmp, text)
+    AppPaths.restrictFile(tmp)
     try {
         Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     } catch (_: Exception) {
