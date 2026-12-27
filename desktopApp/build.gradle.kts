@@ -33,6 +33,20 @@ tasks.test {
     systemProperty("hy2desk.test.systemProxy", (project.findProperty("hy2deskTestSystemProxy") as String?) ?: "")
 }
 
+// jpackage's Linux desktop template lacks StartupWMClass and URL schemes;
+// patch the built deb so the dock icon and scheme handlers work from install.
+val patchDebDesktop = tasks.register<Exec>("patchDebDesktop") {
+    val isLinux = System.getProperty("os.name").lowercase().contains("linux")
+    onlyIf { isLinux && layout.buildDirectory.dir("compose/binaries/main/deb").get().asFile
+        .listFiles { file -> file.extension == "deb" }?.isNotEmpty() == true }
+    workingDir = rootProject.projectDir
+    commandLine("bash", rootProject.file("scripts/patch-deb-desktop.sh").absolutePath)
+}
+
+tasks.matching { it.name == "packageDeb" }.configureEach {
+    finalizedBy(patchDebDesktop)
+}
+
 compose.desktop {
     application {
         mainClass = "us.leaf3stones.hy2desk.MainKt"

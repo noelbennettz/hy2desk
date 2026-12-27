@@ -6,10 +6,14 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.FontFamily
+import us.leaf3stones.hy2desk.AppPaths
+import java.awt.Font
 import java.awt.GraphicsEnvironment
+import java.util.concurrent.ConcurrentHashMap
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFFA9C7FB),
@@ -69,8 +73,14 @@ private val LightColors = lightColorScheme(
 
 /**
  * The design draft's font stack: Noto Sans TC → Noto Sans CJK TC → PingFang TC
- * → Microsoft JhengHei → Segoe UI → Noto Sans → DejaVu Sans; monospace matches
- * the same idea. Pick the first family installed on this OS.
+ * → Microsoft JhengHei → Segoe UI → Noto Sans → DejaVu Sans.
+ *
+ * At runtime we verify that the chosen family can actually draw the current
+ * language (Arabic, Simplified/Traditional Chinese, Cyrillic, accents), then
+ * fall through locale-specific families (Noto Sans Arabic, Microsoft YaHei,
+ * WenQuanYi, …) and finally any installed family whose font reports coverage.
+ * That keeps the look of the draft without leaving tofu boxes on machines with
+ * a different set of fonts.
  */
 object Hy2DeskFonts {
     private val available: Set<String> by lazy {
@@ -83,7 +93,10 @@ object Hy2DeskFonts {
         }
     }
 
-    private val uiStack = listOf(
+    private val coverageCache = ConcurrentHashMap<String, Boolean>()
+    private val uiCache = ConcurrentHashMap<String, FontFamily>()
+
+    private val designStack = listOf(
         "Noto Sans TC",
         "Noto Sans CJK TC",
         "PingFang TC",
@@ -92,17 +105,63 @@ object Hy2DeskFonts {
         "Noto Sans",
         "DejaVu Sans",
     )
+
     private val monoStack = listOf(
         "Noto Sans Mono",
         "SF Mono",
         "Menlo",
         "Consolas",
         "DejaVu Sans Mono",
+        "Liberation Mono",
+        "Courier New",
     )
 
+    private fun sampleFor(language: String): String = when (language) {
+        "zh-TW" -> "連線設定檔離開關於"
+        "zh-CN" -> "连接设置关闭关于"
+        "ar" -> "الاتصال إعدادات"
+        "ru" -> "Подключение настройки"
+        "fr" -> "Connexion réglages"
+        "es" -> "Conexión ajustes"
+        else -> "Connected settings"
+    }
+
+    private fun uiCandidates(language: String): List<String> = when (language) {
+        "zh-TW" -> listOf("Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei") +
+            listOf("WenQuanYi Zen Hei", "WenQuanYi Micro Hei", "AR PL UMing TW", "Droid Sans Fallback") +
+            designStack
+        "zh-CN" -> listOf("Noto Sans CJK SC", "Microsoft YaHei", "PingFang SC", "WenQuanYi Micro Hei", "SimSun") +
+            designStack
+        "ar" -> listOf("Noto Sans Arabic", "Noto Naskh Arabic", "Segoe UI", "Tahoma", "Arial Unicode MS") +
+            designStack
+        else -> designStack + listOf("Liberation Sans", "Arial")
+    }
+
+    private fun covers(family: String, sample: String): Boolean =
+        coverageCache.computeIfAbsent("$family\u0000$sample") {
+            try {
+                Font(family, Font.PLAIN, 14).canDisplayUpTo(sample) == -1
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    /** Pure selection half (testable without AWT): first installed family with glyph coverage. */
+    internal fun resolveUiFamily(
+        language: String,
+        installed: Set<String> = available,
+        covers: (String, String) -> Boolean = ::covers,
+    ): String? {
+        val sample = sampleFor(language)
+        uiCandidates(language)
+            .firstOrNull { it in installed && covers(it, sample) }
+            ?.let { return it }
+        return installed.sorted().firstOrNull { covers(it, sample) }
+    }
+
     @OptIn(ExperimentalTextApi::class)
-    private fun pick(stack: List<String>, fallback: FontFamily): FontFamily {
-        val name = stack.firstOrNull { it in available } ?: return fallback
+    private fun familyFor(name: String?, fallback: FontFamily): FontFamily {
+        if (name == null) return fallback
         return try {
             FontFamily(name)
         } catch (_: Exception) {
@@ -110,43 +169,53 @@ object Hy2DeskFonts {
         }
     }
 
-    val ui: FontFamily by lazy { pick(uiStack, FontFamily.SansSerif) }
-    val mono: FontFamily by lazy { pick(monoStack, FontFamily.Monospace) }
+    fun ui(language: String): FontFamily = uiCache.computeIfAbsent(language) { lang ->
+        val name = resolveUiFamily(lang)
+        AppPaths.log("ui font family: ${name ?: "system default"} (language=$lang)")
+        familyFor(name, FontFamily.SansSerif)
+    }
+
+    val mono: FontFamily by lazy {
+        val name = monoStack.firstOrNull { it in available }
+        AppPaths.log("mono font family: ${name ?: "system default"}")
+        familyFor(name, FontFamily.Monospace)
+    }
 }
 
-private val AppTypography: Typography by lazy {
+private fun typographyWith(fontFamily: FontFamily): Typography {
     val base = Typography()
-    val family = Hy2DeskFonts.ui
-    Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = family),
-        displayMedium = base.displayMedium.copy(fontFamily = family),
-        displaySmall = base.displaySmall.copy(fontFamily = family),
-        headlineLarge = base.headlineLarge.copy(fontFamily = family),
-        headlineMedium = base.headlineMedium.copy(fontFamily = family),
-        headlineSmall = base.headlineSmall.copy(fontFamily = family),
-        titleLarge = base.titleLarge.copy(fontFamily = family),
-        titleMedium = base.titleMedium.copy(fontFamily = family),
-        titleSmall = base.titleSmall.copy(fontFamily = family),
-        bodyLarge = base.bodyLarge.copy(fontFamily = family),
-        bodyMedium = base.bodyMedium.copy(fontFamily = family),
-        bodySmall = base.bodySmall.copy(fontFamily = family),
-        labelLarge = base.labelLarge.copy(fontFamily = family),
-        labelMedium = base.labelMedium.copy(fontFamily = family),
-        labelSmall = base.labelSmall.copy(fontFamily = family),
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = fontFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = fontFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = fontFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = fontFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = fontFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = fontFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = fontFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = fontFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = fontFamily),
+        bodyLarge = base.bodyLarge.copy(fontFamily = fontFamily),
+        bodyMedium = base.bodyMedium.copy(fontFamily = fontFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = fontFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = fontFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = fontFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = fontFamily),
     )
 }
 
 @Composable
-fun Hy2DeskTheme(themeSetting: String, content: @Composable () -> Unit) {
+fun Hy2DeskTheme(themeSetting: String, language: String = "en", content: @Composable () -> Unit) {
     val systemDark = isSystemInDarkTheme()
     val dark = when (themeSetting) {
         "dark" -> true
         "light" -> false
         else -> systemDark
     }
+    val family = remember(language) { Hy2DeskFonts.ui(language) }
+    val typography = remember(family) { typographyWith(family) }
     MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
-        typography = AppTypography,
+        typography = typography,
         content = content,
     )
 }

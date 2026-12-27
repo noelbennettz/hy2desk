@@ -325,6 +325,13 @@ scripts/core.sh fetch                       # host core -> desktopApp/src/main/r
 ./gradlew :desktopApp:packageDistributionForCurrentOS   # MSI / DMG / DEB on this host
 ```
 
+On Linux, `packageDeb` is finalized by `scripts/patch-deb-desktop.sh`: it rewrites
+the packaged desktop entry to `hy2desk.desktop` with
+`StartupWMClass=us-leaf3stones-hy2desk-MainKt`, the `hysteria2`/`hy2` scheme
+handlers, the bundled icon and a postinst `update-desktop-database` call, so a
+freshly installed package gets its dock icon and URL handlers before the first
+launch.
+
 App version: `appVersion` in `desktopApp/build.gradle.kts` and `AppInfo.VERSION`
 in `AppInfo.kt` (currently `0.1.0`). macOS packages use `macPackageVersion`
 (`1.0.0`): `jpackage` on macOS rejects a leading zero in `--app-version`. CI
@@ -353,8 +360,11 @@ the three tray states as power-symbol tiles matching the UI, and packs
 `icon.png`, `icon.ico` and `icon.icns` for the installers. Generated files are
 committed under `desktopApp/src/main/resources/icons/`. The UI font stack follows
 the design draft (Noto Sans TC → Noto Sans CJK TC → PingFang TC → Microsoft
-JhengHei → Segoe UI → Noto Sans → DejaVu Sans), picking the first installed
-family.
+JhengHei → Segoe UI → Noto Sans → DejaVu Sans); at runtime the chosen family is
+checked for actual glyph coverage of the current UI language, then falls through
+locale-specific families (Noto Sans Arabic, Microsoft YaHei, WenQuanYi, …) and
+finally any installed family that covers the sample text. The resolved families
+are written to `logs/app.log`.
 
 ## Bundled core
 
@@ -388,6 +398,7 @@ HY2_GITHUB_MIRROR=https://gh-proxy.com/ scripts/core.sh fetch   # mirror prefix 
 | --- | --- |
 | `scripts/core.sh` | `fetch [platform…]` / `fetch --all` downloads and SHA-256-verifies core binaries into `desktopApp/src/main/resources/core/`; `verify` checks the downloads; `version` prints the pin. `HY2_GITHUB_MIRROR` adds a download mirror prefix |
 | `scripts/gen-icons.py` | Regenerates `app-icon.png`, `icon.png`, `icon.ico`, `icon.icns` and the three tray icons from the shared vector definition |
+| `scripts/patch-deb-desktop.sh` | Rewrites the Linux desktop entry inside the packaged `.deb` with `StartupWMClass`, URL schemes, icon and `update-desktop-database` postinst hook |
 | `scripts/check-style.sh` | Enforces `.editorconfig` whitespace, UTF-8/LF, a single final newline, no tabs, Kotlin line length ≤120 and Kotlin import order (`--fix` fixes whitespace mechanically) |
 | `scripts/check-docs.sh` | Checks relative Markdown links and anchors, ensures every script and workflow is mentioned in the docs, and that the `DOCS.md` contents list matches its `##` headings |
 | `scripts/check-dco.sh` | Checks `Signed-off-by` on every commit in a pull-request range (used by `.github/workflows/dco.yml`) |

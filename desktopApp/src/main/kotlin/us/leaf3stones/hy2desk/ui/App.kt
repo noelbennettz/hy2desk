@@ -44,7 +44,7 @@ fun App(vm: AppViewModel) {
     val strings = remember(language) { Translator(language) }
     val direction = if (language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
 
-    Hy2DeskTheme(settings.theme) {
+    Hy2DeskTheme(settings.theme, language) {
         CompositionLocalProvider(
             LocalStrings provides strings,
             LocalLayoutDirection provides direction,

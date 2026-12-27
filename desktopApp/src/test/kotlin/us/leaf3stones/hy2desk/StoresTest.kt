@@ -70,6 +70,7 @@ class StoresTest {
 
         val state = ProxyStateStore(dir.resolve("proxy-state.json"))
         assertNull(state.load())
+        assertNull(ProxyStateStore(dir.resolve("bad.json")).load())
         val snapshot = ProxySnapshot(platform = "linux", data = mapOf("gnome:mode" to "'manual'"))
         state.save(snapshot)
         assertEquals(snapshot, state.load())
