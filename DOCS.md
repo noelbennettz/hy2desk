@@ -306,7 +306,7 @@ tests. JSON writes are atomic (temporary file then rename).
 | `desktopApp/src/test/` | End-to-end proxy test, opt-in system-proxy test, store/font/menu/port tests, test-only certificate |
 | `core/core.properties` | Pinned Hysteria 2 release and SHA-256 for Linux, Windows, macOS arm64 and x64 |
 | `scripts/` | `core.sh`, `gen-icons.py`, `patch-deb-desktop.sh`, `check-style.sh`, `check-docs.sh`, `check-dco.sh`, `prune-runs.sh` |
-| `.github/workflows/` | `build.yml`, `dco.yml`, `release.yml` |
+| `.github/workflows/` | `build.yml`, `dco.yml`, `release.yml`, `update-core.yml` |
 | `screenshots/` | README screenshots |
 | `DOCS.md`, `CONTRIBUTING.md`, `SECURITY.md` | This file, contribution rules, security policy |
 | `LICENSE`, `NOTICE` | AGPL-3.0 and third-party notices |
@@ -391,14 +391,23 @@ Fetching is checksum-verified:
 ```bash
 scripts/core.sh verify            # verify every downloaded platform
 scripts/core.sh fetch --all       # fetch linux-amd64, windows-amd64, darwin-arm64, darwin-amd64
+scripts/core.sh pin v2.15.0       # download all four assets and rewrite the version + SHA-256 pins
 HY2_GITHUB_MIRROR=https://gh-proxy.com/ scripts/core.sh fetch   # mirror prefix when GitHub is slow
 ```
+
+`update-core.yml` checks the latest `apernet/hysteria` release every Monday
+(and can be run manually with a specific tag). When the version changes a
+read-only job runs `scripts/core.sh pin`, fetches and verifies all four
+binaries, runs style/docs checks and tests; a separate write-token job then
+commits only the rewritten `core/core.properties` to a
+`chore/update-core-<version>` branch, opens a PR and dispatches `build.yml` on
+that branch. It never merges automatically.
 
 ## Scripts
 
 | Script | What it does |
 | --- | --- |
-| `scripts/core.sh` | `fetch [platform…]` / `fetch --all` downloads and SHA-256-verifies core binaries into `desktopApp/src/main/resources/core/`; `verify` checks the downloads; `version` prints the pin. `HY2_GITHUB_MIRROR` adds a download mirror prefix |
+| `scripts/core.sh` | `fetch [platform…]` / `fetch --all` downloads and SHA-256-verifies core binaries into `desktopApp/src/main/resources/core/`; `verify` checks the downloads; `pin <version>` downloads the four upstream assets and rewrites `core/core.properties`; `version` prints the pin. `HY2_GITHUB_MIRROR` adds a download mirror prefix |
 | `scripts/gen-icons.py` | Regenerates `app-icon.png`, `icon.png`, `icon.ico`, `icon.icns` and the three tray icons from the shared vector definition |
 | `scripts/patch-deb-desktop.sh` | Rewrites the Linux desktop entry inside the packaged `.deb` with `StartupWMClass`, URL schemes, icon and `update-desktop-database` postinst hook |
 | `scripts/check-style.sh` | Enforces `.editorconfig` whitespace, UTF-8/LF, a single final newline, no tabs, Kotlin line length ≤120 and Kotlin import order (`--fix` fixes whitespace mechanically) |
@@ -428,6 +437,11 @@ Workflows live in `.github/workflows/`:
   is involved. A separate prune job (same-repository pull requests only, running
   the script checked out from the default branch) keeps the newest runs with
   `scripts/prune-runs.sh`.
+- **`update-core.yml`** — scheduled weekly and manual dispatch: resolves the
+  latest upstream Hysteria release, re-pins `core/core.properties` with
+  `scripts/core.sh pin`, verifies all four binaries, runs the local checks/tests
+  and opens a review PR (dispatching `build.yml` on the branch). No change means
+  no PR; the newest three runs are pruned.
 - **`release.yml`** — triggered by a `v*` tag: builds all four packages, runs the
   packaged self-test, generates `SHA256SUMS.txt` and `BUILD-INFO.txt` (tag,
   commit, core version), and creates the GitHub Release with those assets. Its

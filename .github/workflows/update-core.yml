@@ -1,0 +1,150 @@
+name: update-core
+
+# Weekly check for a newer official Hysteria 2 release, plus a manual escape
+# hatch to pin a specific tag. Nothing is merged automatically: verification
+# runs with a read-only token, then a separate job opens a PR with only the
+# rewritten core pin and dispatches build.yml on the branch.
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Upstream Hysteria tag to pin (default: latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.upstream.outputs.version }}
+      changed: ${{ steps.upstream.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Resolve upstream version
+        id: upstream
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          current="$(sed -n 's/^HYSTERIA_VERSION=//p' core/core.properties | head -n1)"
+          if [ -n "${INPUT_VERSION:-}" ]; then
+            tag="$INPUT_VERSION"
+          else
+            tag="$(gh api repos/apernet/hysteria/releases/latest --jq .tag_name)"
+          fi
+          version="${tag#app/}"
+          case "$version" in
+            v*) ;;
+            *) version="v$version" ;;
+          esac
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$version" = "$current" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "already pinned: $current"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "upstream: $version (currently $current)"
+          fi
+
+      - name: Repin core hashes
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          TARGET_VERSION: ${{ steps.upstream.outputs.version }}
+        run: bash scripts/core.sh pin "$TARGET_VERSION"
+
+      - name: Fetch and verify all cores
+        if: steps.upstream.outputs.changed == 'true'
+        shell: bash
+        run: |
+          bash scripts/core.sh fetch --all
+          bash scripts/core.sh verify
+
+      - name: Run style, docs and tests
+        if: steps.upstream.outputs.changed == 'true'
+        shell: bash
+        run: |
+          bash scripts/check-style.sh
+          bash scripts/check-docs.sh
+          ./gradlew test --console=plain
+
+      - name: Upload pinned properties
+        if: steps.upstream.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: core-pin
+          path: core/core.properties
+
+  publish:
+    needs: check
+    if: needs.check.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      # Dispatch build.yml on the PR branch.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: core-pin
+          path: pinned
+      - name: Open or update pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="chore/update-core-${VERSION}"
+          cp pinned/core.properties core/core.properties
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$branch"
+          git add core/core.properties
+          if git diff --cached --quiet; then
+            echo "no core pin changes"
+            exit 0
+          fi
+          git commit -s -m "chore: pin Hysteria core ${VERSION}"
+          git push --force origin "$branch"
+          body="Updates the pinned Hysteria core to \`${VERSION}\` with fresh SHA-256 hashes for Linux, Windows, macOS arm64 and x64. \`scripts/core.sh fetch --all && scripts/core.sh verify\`, style/docs checks and \`./gradlew test\` passed in the read-only check job. \`build.yml\` is dispatched on this branch because PRs created with the workflow token do not auto-trigger checks."
+          pr="$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body "$body"
+          else
+            gh pr create --base main --head "$branch" \
+              --title "chore: pin Hysteria core ${VERSION}" --body "$body"
+          fi
+          gh workflow run build.yml --ref "$branch" || \
+            echo "::warning::could not dispatch build.yml for $branch; run it manually"
+
+  prune:
+    needs: [ check, publish ]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - name: Prune old workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-runs.sh 3
