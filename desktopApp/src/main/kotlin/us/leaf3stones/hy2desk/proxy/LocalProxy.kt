@@ -43,8 +43,6 @@ class LocalProxy {
     var socksPort: Int = 0
         private set
 
-    val isRunning: Boolean get() = httpServer?.isClosed == false
-
     /**
      * Bind the public ports and start relaying to the core's internal listeners.
      * Ports prefer the given values, then the next free ones.

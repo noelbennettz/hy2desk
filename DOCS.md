@@ -173,7 +173,7 @@ Hy2desk changed anything.
   without notify-send the tray balloon is used.
 
 **Latency testing.** *Test latency* on a profile's ⋮ menu starts a throwaway
-core (`lazy: true`, random free ports), sends a `generate_204` request through
+core (`lazy: true`, reserved loopback ports), sends a `generate_204` request through
 its local HTTP proxy and reports the time to the first response byte; the
 hostname is resolved by the server. The temporary core is killed and its config
 deleted afterwards. *Test latency on launch* does the same for profiles without
@@ -205,7 +205,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 | General | Start on login | Off | Per-user login item (packaged app only) |
 | General | Close window to tray | On | Hide to tray instead of quitting (disabled when there is no tray) |
 | General | Core diagnostics and log export | — | Opens the Diagnostics screen |
-| General | About Hy2desk | — | Version, source link, third-party licences |
+| General | About Hy2desk | — | Version, source and Releases links, plain-text storage note, third-party licences |
 
 Latency display: the manual latency result always appears on the profile row
 after a test; *Test latency on launch* only controls automatic measurement and
@@ -300,10 +300,10 @@ tests. JSON writes are atomic (temporary file then rename).
 | --- | --- |
 | `shared/` | Pure Kotlin data layer ported from Hy2droid: `Profile`, `HysteriaUri`, `HysteriaConfigBuilder`, `ProxyCredentials`, `CoreDiagnosis`, `Redact`, `ProfileMerge`, `ProfileOrdering`, plus their JVM unit tests |
 | `desktopApp/` | Compose Multiplatform desktop app: UI, core process, counting relay, latency probe, system proxy, desktop integration, storage, i18n (7 locales), icons, licence text |
-| `desktopApp/src/main/kotlin/.../platform/` | `SystemProxy` (Windows / macOS / Linux), `Autostart`, `DeepLink`, `SingleInstance` |
-| `desktopApp/src/test/` | End-to-end proxy test, opt-in system-proxy test, test-only certificate |
+| `desktopApp/src/main/kotlin/.../platform/` | `SystemProxy` (Windows / macOS / Linux), `Autostart`, `DeepLink`, `SingleInstance`, `TrayMenu`, `TraySupport`, `Notifier` |
+| `desktopApp/src/test/` | End-to-end proxy test, opt-in system-proxy test, store/font/menu/port tests, test-only certificate |
 | `core/core.properties` | Pinned Hysteria 2 release and SHA-256 for Linux, Windows, macOS arm64 and x64 |
-| `scripts/` | `core.sh`, `gen-icons.py`, `check-style.sh`, `check-docs.sh`, `check-dco.sh`, `prune-runs.sh` |
+| `scripts/` | `core.sh`, `gen-icons.py`, `patch-deb-desktop.sh`, `check-style.sh`, `check-docs.sh`, `check-dco.sh`, `prune-runs.sh` |
 | `.github/workflows/` | `build.yml`, `dco.yml`, `release.yml` |
 | `screenshots/` | README screenshots |
 | `DOCS.md`, `CONTRIBUTING.md`, `SECURITY.md` | This file, contribution rules, security policy |
@@ -333,7 +333,7 @@ freshly installed package gets its dock icon and URL handlers before the first
 launch.
 
 App version: `appVersion` in `desktopApp/build.gradle.kts` and `AppInfo.VERSION`
-in `AppInfo.kt` (currently `0.1.0`). macOS packages use `macPackageVersion`
+in `desktopApp/src/main/kotlin/.../AppViewModel.kt` (currently `0.1.0`). macOS packages use `macPackageVersion`
 (`1.0.0`): `jpackage` on macOS rejects a leading zero in `--app-version`. CI
 renames the DMG with the marketing version and architecture
 (`hy2desk-0.1.0-arm64.dmg`, `hy2desk-0.1.0-x64.dmg`).
@@ -444,7 +444,7 @@ yet; there is no attestation step.
 ## Release procedure
 
 1. Decide the version (currently `0.1.0`). Update `appVersion` in
-   `desktopApp/build.gradle.kts` and `AppInfo.VERSION` in `AppInfo.kt`; keep
+   `desktopApp/build.gradle.kts` and `AppInfo.VERSION` in `AppViewModel.kt`; keep
    `macPackageVersion` at a value macOS accepts (`1.0.0` for this first release).
 2. Update `README.md` / `DOCS.md` when behaviour or filenames change; run
    `scripts/check-style.sh`, `scripts/check-docs.sh` and `./gradlew test`.
