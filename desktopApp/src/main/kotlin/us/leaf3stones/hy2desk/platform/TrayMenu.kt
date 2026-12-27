@@ -12,7 +12,7 @@ import java.awt.event.ItemEvent
 /** Actions the tray menu can send back to the app. */
 enum class TrayCommand { Connect, Disconnect, Open, Settings, Quit }
 
-/** Platform-neutral tray menu tree, rendered by the native AWT popup menu. */
+/** Platform-neutral tray menu tree, rendered by the platform tray backend. */
 sealed interface TrayEntry {
     data class Header(val text: String) : TrayEntry
     data class Item(
@@ -26,12 +26,12 @@ sealed interface TrayEntry {
 }
 
 /**
- * Builds the tray menu shared by Windows, macOS and Linux.
+ * Builds the tray menu tree shared by Windows, macOS and Linux.
  *
- * AWT's PopupMenu is drawn by each platform's own menu system (Win32, the
- * macOS menu bar, GTK), so the same tree gives native mouse, keyboard and
- * screen-reader behaviour everywhere. On Windows and Linux it opens on right
- * click; on macOS the menu bar icon opens it on click, as macOS users expect.
+ * Windows and macOS render it with AWT's native PopupMenu (Win32 / NSMenu);
+ * Linux renders it with [GtkTrayMenu] (GTK3) and falls back to the same AWT
+ * PopupMenu when GTK cannot be loaded. Windows/Linux open it on right click;
+ * on macOS the menu bar icon opens it on click, as macOS users expect.
  */
 object TrayMenu {
     fun entries(
