@@ -34,7 +34,6 @@ import us.leaf3stones.hy2desk.ui.App
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Image
-import java.awt.MouseInfo
 import java.awt.Point
 import java.awt.Rectangle
 import java.awt.SystemTray
@@ -55,12 +54,9 @@ private fun trayIconName(state: TunnelState): String = when (state) {
 }
 
 private fun eventPoint(event: MouseEvent): Point {
-    // TrayIcon MouseEvents are re-sourced from a non-Component peer; their
-    // locationOnScreen can be (0,0), so prefer the actual pointer position.
-    try {
-        MouseInfo.getPointerInfo()?.location?.let { return it }
-    } catch (_: Exception) {
-    }
+    // XTrayIconPeer already translates tray events into root/screen coordinates;
+    // MouseInfo can return a stale cached pointer position on X11.
+    if (AppPaths.os == "linux") return Point(event.x, event.y)
     return try {
         event.locationOnScreen
     } catch (_: Exception) {
