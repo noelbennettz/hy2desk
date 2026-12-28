@@ -321,6 +321,13 @@ fun SettingsScreen(
                     enabled = vm.peerSupported,
                 )
                 RowDivider()
+                SwitchRow(
+                    s["pac_routing"], s["pac_routing_summary"],
+                    settings.pacRouting && settings.autoSystemProxy && vm.peerSupported,
+                    vm::setPacRouting,
+                    enabled = vm.peerSupported && settings.autoSystemProxy,
+                )
+                RowDivider()
                 if (!vm.peerSupported) {
                     Note(s["proxy_auto_unavailable"])
                     RowDivider()

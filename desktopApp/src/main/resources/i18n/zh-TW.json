@@ -83,6 +83,8 @@
  "section_system_proxy": "系統代理",
  "settings_auto_proxy": "自動設定系統代理",
  "settings_auto_proxy_summary": "連線時設定，斷線時還原",
+ "pac_routing": "使用 PAC 分流",
+ "pac_routing_summary": "本機與中國大陸網站直連，其餘流量走代理",
  "http_proxy": "HTTP proxy",
  "socks5_proxy": "SOCKS5",
  "reset_system_proxy": "重設系統代理",
@@ -145,7 +147,7 @@
  "about_license": "授權：AGPL-3.0",
  "about_third_party": "第三方授權",
  "licenses_title": "授權",
- "licenses_text": "Hy2desk 是自由軟體，依 GNU Affero General Public License v3.0 授權。\n\n內含官方 Hysteria 2 核心（MIT License，Copyright (c) 2022 apernet）。\n\n以 Kotlin、Jetpack Compose Multiplatform、kotlinx.coroutines 與 kotlinx.serialization（Apache License 2.0）及 JNA（Apache License 2.0 或 LGPL-2.1）建置。",
+ "licenses_text": "Hy2desk 是自由軟體，依 GNU Affero General Public License v3.0 授權。\n\n內含官方 Hysteria 2 核心（MIT License，Copyright (c) 2022 apernet）。\n\n以 Kotlin、Jetpack Compose Multiplatform、kotlinx.coroutines 與 kotlinx.serialization（Apache License 2.0）及 JNA（Apache License 2.0 或 LGPL-2.1）建置。 另含由 v2fly/domain-list-community 衍生的 PAC 分流網域清單（MIT License，Copyright (c) 2018-2019 V2Ray）。",
  "notification_core_exited_title": "Hy2desk",
  "notification_core_exited_message": "Hysteria 核心意外結束。"
 }

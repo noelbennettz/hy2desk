@@ -1,6 +1,9 @@
 package us.leaf3stones.hy2desk
 
 import us.leaf3stones.hy2desk.platform.SystemProxy
+import us.leaf3stones.hy2desk.proxy.PacServer
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.TimeUnit
 
 /**
@@ -73,6 +76,51 @@ object SelfTest {
                 if (!same) {
                     println("before: $before")
                     println("after:  $after")
+                }
+
+                val pac = PacServer()
+                val pacUrl = try {
+                    pac.start(18099)
+                } catch (e: Exception) {
+                    println("PAC server threw: ${e.message}")
+                    null
+                }
+                check("PAC server starts", pacUrl != null)
+                if (pacUrl != null) {
+                    try {
+                        val served = try {
+                            val connection = URL(pacUrl).openConnection() as HttpURLConnection
+                            connection.connectTimeout = 3_000
+                            connection.readTimeout = 5_000
+                            val code = connection.responseCode
+                            val text = connection.inputStream.bufferedReader().use { it.readText() }
+                            code == 200 && text.contains("FindProxyForURL")
+                        } catch (e: Exception) {
+                            println("PAC fetch threw: ${e.message}")
+                            false
+                        }
+                        check("PAC script served", served)
+                        val pacApplied = try {
+                            SystemProxy.applyPac(pacUrl, before)
+                        } catch (e: Exception) {
+                            println("PAC apply threw: ${e.message}")
+                            false
+                        }
+                        check("system proxy PAC apply", pacApplied)
+                        if (pacApplied) {
+                            check("system proxy PAC changed", SystemProxy.capture() != before)
+                        }
+                        val pacRestored = try {
+                            SystemProxy.restore(before)
+                        } catch (e: Exception) {
+                            println("PAC restore threw: ${e.message}")
+                            false
+                        }
+                        val afterPac = SystemProxy.capture()
+                        check("system proxy PAC restore", pacRestored && afterPac == before)
+                    } finally {
+                        pac.stop()
+                    }
                 }
             }
         } else {

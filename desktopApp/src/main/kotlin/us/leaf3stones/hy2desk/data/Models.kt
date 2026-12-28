@@ -34,6 +34,8 @@ data class Settings(
     /** system | en | zh-TW | zh-CN | fr | es | ar | ru */
     val language: String = "system",
     val autoSystemProxy: Boolean = true,
+    /** Use the system PAC auto-config for split routing instead of a manual proxy. */
+    val pacRouting: Boolean = false,
     val autostart: Boolean = false,
     /** A login item launch stays in the tray instead of showing the window. */
     val startHiddenOnLogin: Boolean = true,

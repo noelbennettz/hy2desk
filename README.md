@@ -18,7 +18,7 @@ Hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2
 - **One protocol**: Hysteria 2 only. A profile is just the fields of a share link.
 - **One action**: connect or disconnect. There are no rules, subscriptions, routing tables or config files to edit.
 - **Compact mode by default**: server address, live traffic and automatic latency tests are hidden until you switch them on under Settings → Display.
-- **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. Hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected.
+- **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. Hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected. An optional PAC mode (off by default under Settings → System proxy) sends mainland China and local hosts direct and everything else through the proxy.
 - **No account, no telemetry, no ads.** AGPL-3.0.
 
 ## Requirements

@@ -22,6 +22,7 @@ object SystemProxy {
 
     fun capture(): Map<String, String>? = impl.capture()
     fun apply(port: Int, previous: Map<String, String>?): Boolean = impl.apply(port, previous)
+    fun applyPac(pacUrl: String, previous: Map<String, String>?): Boolean = impl.applyPac(pacUrl, previous)
     fun restore(data: Map<String, String>): Boolean = impl.restore(data)
 
     private val impl: Impl by lazy {
@@ -37,6 +38,7 @@ object SystemProxy {
         val supported: Boolean
         fun capture(): Map<String, String>?
         fun apply(port: Int, previous: Map<String, String>?): Boolean
+        fun applyPac(pacUrl: String, previous: Map<String, String>?): Boolean
         fun restore(data: Map<String, String>): Boolean
     }
 
@@ -122,7 +124,7 @@ object SystemProxy {
         override val supported: Boolean get() = AppPaths.os == "windows"
 
         private const val KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"
-        private val VALUES = listOf("ProxyEnable", "ProxyServer", "ProxyOverride")
+        private val VALUES = listOf("ProxyEnable", "ProxyServer", "ProxyOverride", "AutoConfigURL")
 
         private interface WinInet : Library {
             fun InternetSetOptionW(hInternet: Pointer?, dwOption: Int, lpBuffer: Pointer?, dwBufferLength: Int): Boolean
@@ -178,11 +180,20 @@ object SystemProxy {
             return query("ProxyEnable") == "1" && query("ProxyServer") == "127.0.0.1:$port"
         }
 
+        override fun applyPac(pacUrl: String, previous: Map<String, String>?): Boolean {
+            if (!supported) return false
+            set("AutoConfigURL", pacUrl, "REG_SZ")
+            set("ProxyEnable", "0", "REG_DWORD")
+            broadcast()
+            return query("AutoConfigURL") == pacUrl && query("ProxyEnable") == "0"
+        }
+
         override fun restore(data: Map<String, String>): Boolean {
             if (!supported) return false
             set("ProxyEnable", data["ProxyEnable"] ?: "0", "REG_DWORD")
             set("ProxyServer", data["ProxyServer"], "REG_SZ")
             set("ProxyOverride", data["ProxyOverride"], "REG_SZ")
+            set("AutoConfigURL", data["AutoConfigURL"], "REG_SZ")
             broadcast()
             return true
         }
@@ -205,7 +216,27 @@ object SystemProxy {
         private fun getProxy(service: String, secure: Boolean): String =
             exec(NETWORKSETUP, if (secure) "-getsecurewebproxy" else "-getwebproxy", service).output
 
+        private fun getAutoProxy(service: String): String =
+            exec(NETWORKSETUP, "-getautoproxyurl", service).output
+
         private data class Parsed(val enabled: Boolean, val server: String, val port: String)
+
+        private data class AutoParsed(val enabled: Boolean, val url: String)
+
+        private fun parseAuto(raw: String): AutoParsed {
+            fun field(key: String): String =
+                raw.lines().firstOrNull { it.startsWith("$key:") }?.substringAfter(":")?.trim().orEmpty()
+            return AutoParsed(
+                enabled = field("Enabled").equals("Yes", ignoreCase = true),
+                url = field("URL"),
+            )
+        }
+
+        /** Disabled auto-proxy entries keep only the flag; their stale URL is not restored. */
+        private fun summarizeAuto(raw: String): String {
+            val p = parseAuto(raw)
+            return "Enabled: ${if (p.enabled) "Yes" else "No"}\nURL: ${if (p.enabled) p.url else ""}"
+        }
 
         private fun parse(raw: String): Parsed {
             fun field(key: String): String =
@@ -231,6 +262,7 @@ object SystemProxy {
             for (s in svcs) {
                 map["web|$s"] = summarize(getProxy(s, secure = false))
                 map["secure|$s"] = summarize(getProxy(s, secure = true))
+                map["auto|$s"] = summarizeAuto(getAutoProxy(s))
             }
             return map
         }
@@ -248,10 +280,33 @@ object SystemProxy {
             return ok
         }
 
+        override fun applyPac(pacUrl: String, previous: Map<String, String>?): Boolean {
+            if (!supported) return false
+            val svcs = previous?.get("services")?.lines()?.filter { it.isNotBlank() } ?: services()
+            var ok = svcs.isNotEmpty()
+            for (s in svcs) {
+                ok = exec(NETWORKSETUP, "-setautoproxyurl", s, pacUrl).code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setautoproxystate", s, "on").code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setwebproxystate", s, "off").code == 0 && ok
+                ok = exec(NETWORKSETUP, "-setsecurewebproxystate", s, "off").code == 0 && ok
+            }
+            return ok
+        }
+
         override fun restore(data: Map<String, String>): Boolean {
             if (!supported) return false
             val svcs = data["services"]?.lines()?.filter { it.isNotBlank() } ?: return true
             var ok = true
+            for (s in svcs) {
+                val autoRaw = data["auto|$s"] ?: continue
+                val auto = parseAuto(autoRaw)
+                if (auto.enabled && auto.url.isNotBlank()) {
+                    ok = exec(NETWORKSETUP, "-setautoproxyurl", s, auto.url).code == 0 && ok
+                    ok = exec(NETWORKSETUP, "-setautoproxystate", s, "on").code == 0 && ok
+                } else {
+                    ok = exec(NETWORKSETUP, "-setautoproxystate", s, "off").code == 0 && ok
+                }
+            }
             for (s in svcs) {
                 for (secure in listOf(false, true)) {
                     val key = (if (secure) "secure|" else "web|") + s
@@ -307,8 +362,10 @@ object SystemProxy {
             Triple("org.gnome.system.proxy.http", "use-authentication", "http_auth"),
             Triple("org.gnome.system.proxy.https", "host", "https_host"),
             Triple("org.gnome.system.proxy.https", "port", "https_port"),
+            Triple("org.gnome.system.proxy", "autoconfig-url", "auto_url"),
         )
-        private val kdeKeys = listOf("ProxyType", "httpProxy", "httpsProxy", "ftpProxy", "socksProxy")
+        private val kdeKeys =
+            listOf("ProxyType", "httpProxy", "httpsProxy", "ftpProxy", "socksProxy", "Proxy Config Script")
 
         override fun capture(): Map<String, String>? {
             val map = LinkedHashMap<String, String>()
@@ -357,6 +414,34 @@ object SystemProxy {
                     ).code == 0 && ok
                 }
                 return ok
+            }
+            return false
+        }
+
+        override fun applyPac(pacUrl: String, previous: Map<String, String>?): Boolean {
+            if (useGnome) {
+                val gs = onPath("gsettings") ?: return false
+                val quoted = "'$pacUrl'"
+                val ok = exec(gs, "set", "org.gnome.system.proxy", "autoconfig-url", quoted).code == 0 &&
+                    exec(gs, "set", "org.gnome.system.proxy", "mode", "'auto'").code == 0
+                return ok &&
+                    exec(gs, "get", "org.gnome.system.proxy", "mode").output.trim() == "'auto'" &&
+                    exec(gs, "get", "org.gnome.system.proxy", "autoconfig-url").output.trim() == quoted
+            }
+            if (useKde) {
+                val kw = kdeWrite ?: return false
+                val kr = kdeRead ?: return false
+                var ok = exec(
+                    kw, "--file", "kioslaverc", "--group", "Proxy Settings",
+                    "--key", "ProxyType", "--type", "int", "2",
+                ).code == 0
+                ok = exec(
+                    kw, "--file", "kioslaverc", "--group", "Proxy Settings",
+                    "--key", "Proxy Config Script", "--type", "string", pacUrl,
+                ).code == 0 && ok
+                return ok &&
+                    exec(kr, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", "ProxyType")
+                        .output.trim() == "2"
             }
             return false
         }
@@ -433,7 +518,16 @@ class SystemProxyManager(
      * Returns null on success (or when unsupported), or a failure description.
      * Unsupported desktops are reported via [SystemProxy.supported] before call.
      */
-    fun apply(port: Int): String? {
+    fun apply(port: Int): String? = applySnapshot("system proxy apply failed") { previous ->
+        SystemProxy.apply(port, previous)
+    }
+
+    /** Point the desktop at a PAC auto-config URL instead of a manual proxy. */
+    fun applyPac(pacUrl: String): String? = applySnapshot("system proxy PAC apply failed") { previous ->
+        SystemProxy.applyPac(pacUrl, previous)
+    }
+
+    private fun applySnapshot(label: String, change: (Map<String, String>) -> Boolean): String? {
         if (!SystemProxy.supported) return "unsupported"
         val previous = SystemProxy.capture()
         if (previous == null) {
@@ -447,9 +541,9 @@ class SystemProxyManager(
             ),
         )
         val ok = try {
-            SystemProxy.apply(port, previous)
+            change(previous)
         } catch (e: Exception) {
-            AppPaths.log("system proxy apply failed: ${e.message}")
+            AppPaths.log("$label: ${e.message}")
             false
         }
         if (!ok) {

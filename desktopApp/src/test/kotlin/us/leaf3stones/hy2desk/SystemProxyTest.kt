@@ -30,5 +30,15 @@ class SystemProxyTest {
             assertTrue("restore failed", SystemProxy.restore(before!!))
         }
         assertEquals("restore did not put the original settings back", before, SystemProxy.capture())
+
+        val pacUrl = "http://127.0.0.1:18098/proxy.pac"
+        try {
+            assertTrue("PAC apply failed", SystemProxy.applyPac(pacUrl, before))
+            val duringPac = SystemProxy.capture()
+            assertNotEquals("PAC apply did not change the system proxy", before, duringPac)
+        } finally {
+            assertTrue("PAC restore failed", SystemProxy.restore(before))
+        }
+        assertEquals("PAC restore did not put the original settings back", before, SystemProxy.capture())
     }
 }

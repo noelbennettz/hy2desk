@@ -41,6 +41,7 @@ import us.leaf3stones.hy2desk.platform.SingleInstance
 import us.leaf3stones.hy2desk.platform.SystemProxy
 import us.leaf3stones.hy2desk.platform.SystemProxyManager
 import us.leaf3stones.hy2desk.proxy.LocalProxy
+import us.leaf3stones.hy2desk.proxy.PacServer
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.nio.file.Files
@@ -110,6 +111,7 @@ class AppViewModel(
     private val proxyManager = SystemProxyManager()
     private val core = CoreProcess(AppPaths.coreBinary())
     private val relay = LocalProxy()
+    private val pacServer = PacServer()
     private val latencyProbe by lazy { LatencyProbe(AppPaths.coreBinary()) }
 
     private val _profiles = MutableStateFlow<List<Profile>>(emptyList())
@@ -432,12 +434,39 @@ class AppViewModel(
                 sessionMutex.withLock {
                     if (proxyManager.applied) proxyManager.restore()
                 }
+                pacServer.stop()
                 _proxyApplied.value = false
                 _proxyResetNeeded.value = proxyManager.pendingReset
                 _systemProxyNotice.value = null
             }
         } else if (_tunnelState.value is TunnelState.Connected) {
             applySystemProxyForCurrentSession()
+        }
+    }
+
+    /** Switch between a manual system proxy and PAC split routing while connected. */
+    fun setPacRouting(enabled: Boolean) {
+        persistSettings(_settings.value.copy(pacRouting = enabled))
+        if (_tunnelState.value !is TunnelState.Connected || !_settings.value.autoSystemProxy) {
+            if (!enabled) pacServer.stop()
+            return
+        }
+        proxyRetryJob?.cancel()
+        proxyRetryJob = null
+        scope.launch {
+            var restored = true
+            sessionMutex.withLock {
+                if (_tunnelState.value !is TunnelState.Connected) return@withLock
+                if (proxyManager.applied || proxyManager.pendingReset) {
+                    restored = proxyManager.restore()
+                }
+                _proxyApplied.value = false
+                _proxyResetNeeded.value = proxyManager.pendingReset
+                if (restored && !enabled) pacServer.stop()
+            }
+            if (restored && _tunnelState.value is TunnelState.Connected && _settings.value.autoSystemProxy) {
+                applySystemProxyForCurrentSession()
+            }
         }
     }
 
@@ -773,7 +802,12 @@ class AppViewModel(
                 val error = sessionMutex.withLock {
                     if (_tunnelState.value !is TunnelState.Connected) return@launch
                     if (!_settings.value.autoSystemProxy) return@launch
-                    val result = proxyManager.apply(_ports.value.http)
+                    val result = if (_settings.value.pacRouting) {
+                        val url = pacServer.start(_ports.value.http)
+                        if (url == null) "pac server failed" else proxyManager.applyPac(url)
+                    } else {
+                        proxyManager.apply(_ports.value.http)
+                    }
                     _proxyResetNeeded.value = proxyManager.pendingReset
                     result
                 }
@@ -785,6 +819,11 @@ class AppViewModel(
                     return@launch
                 }
                 _proxyApplied.value = false
+                if (proxyManager.pendingReset) {
+                    _systemProxyNotice.value = translator().t("proxy_apply_failed", address)
+                    AppPaths.log("system proxy rollback failed; keeping the snapshot for reset: $error")
+                    return@launch
+                }
                 failures++
                 if (failures >= SYSTEM_PROXY_APPLY_ATTEMPTS) {
                     _systemProxyNotice.value = translator().t("proxy_apply_failed", address)
@@ -853,6 +892,7 @@ class AppViewModel(
         }
         _proxyApplied.value = false
         _proxyResetNeeded.value = proxyManager.pendingReset
+        pacServer.stop()
         try {
             relay.stop()
         } catch (_: Exception) {

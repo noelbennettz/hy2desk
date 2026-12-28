@@ -83,6 +83,8 @@
  "section_system_proxy": "System proxy",
  "settings_auto_proxy": "Set system proxy automatically",
  "settings_auto_proxy_summary": "Set when connected, restore when disconnected",
+ "pac_routing": "تقسيم حركة المرور باستخدام نص PAC",
+ "pac_routing_summary": "تتصل المواقع المحلية ومواقع الصين القارية مباشرةً؛ ويمر ما عداها عبر الوكيل",
  "http_proxy": "HTTP proxy",
  "socks5_proxy": "SOCKS5",
  "reset_system_proxy": "إعادة تعيين وكيل النظام",
@@ -145,7 +147,7 @@
  "about_license": "Licence: AGPL-3.0",
  "about_third_party": "Third-party licences",
  "licenses_title": "Licences",
- "licenses_text": "Hy2desk is free software under the GNU Affero General Public License v3.0.\n\nIt bundles the official Hysteria 2 core (MIT License, Copyright (c) 2022 apernet).\n\nIt is built with Kotlin, Jetpack Compose Multiplatform, kotlinx.coroutines and kotlinx.serialization (Apache License 2.0), and JNA (Apache License 2.0 or LGPL-2.1).",
+ "licenses_text": "Hy2desk is free software under the GNU Affero General Public License v3.0.\n\nIt bundles the official Hysteria 2 core (MIT License, Copyright (c) 2022 apernet).\n\nIt is built with Kotlin, Jetpack Compose Multiplatform, kotlinx.coroutines and kotlinx.serialization (Apache License 2.0), and JNA (Apache License 2.0 or LGPL-2.1). It also bundles a PAC split-routing domain list derived from v2fly/domain-list-community (MIT License, Copyright (c) 2018-2019 V2Ray).",
  "notification_core_exited_title": "Hy2desk",
  "notification_core_exited_message": "The Hysteria core stopped unexpectedly."
 }
