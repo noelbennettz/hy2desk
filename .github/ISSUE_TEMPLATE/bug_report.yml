@@ -33,7 +33,7 @@ body:
     attributes:
       label: App version
       description: Settings → About. Include the core version if you know it.
-      placeholder: 0.1.0, core v2.14.1
+      placeholder: 0.1.1, core v2.14.1
     validations:
       required: true
   - type: dropdown

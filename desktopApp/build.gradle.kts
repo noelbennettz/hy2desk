@@ -1,10 +1,10 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 // Marketing/app version shown in the UI and used for Windows/Linux packages.
-val appVersion = "0.1.0"
-// jpackage on macOS rejects a leading zero in --app-version ("0.1.0"), so the
-// app bundle and DMG use 1.0.0 for this first release.
-val macPackageVersion = "1.0.0"
+val appVersion = "0.1.1"
+// jpackage on macOS rejects a leading zero in --app-version ("0.1.1"), so the
+// app bundle and DMG use 1.0.1 for this release.
+val macPackageVersion = "1.0.1"
 val isMacBuild = System.getProperty("os.name").lowercase().contains("mac")
 
 plugins {

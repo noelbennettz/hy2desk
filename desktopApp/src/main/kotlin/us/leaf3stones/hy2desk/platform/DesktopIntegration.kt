@@ -54,12 +54,6 @@ object Autostart {
     private fun macPlist(): Path =
         Path.of(System.getProperty("user.home")).resolve("Library/LaunchAgents/us.leaf3stones.hy2desk.plist")
 
-    fun isEnabled(): Boolean = when (AppPaths.os) {
-        "windows" -> SystemProxy.exec("reg", "query", WIN_RUN_KEY, "/v", WIN_VALUE).code == 0
-        "macos" -> Files.exists(macPlist())
-        else -> Files.exists(linuxFile())
-    }
-
     fun set(enabled: Boolean): Boolean {
         val exe = appPath ?: return false
         return try {

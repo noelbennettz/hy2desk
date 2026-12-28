@@ -4,7 +4,7 @@
 [![License](https://img.shields.io/github/license/noelbennettz/hy2desk?label=license&logo=gnu)](https://github.com/noelbennettz/hy2desk/blob/main/LICENSE)
 [![Hysteria core](https://img.shields.io/badge/Hysteria%20core-2.14.1-blue?logo=go&logoColor=white)](core/core.properties)
 
-**Status: alpha.** Hy2desk is under active development ahead of its first release (v0.1.0). Expect rough edges, changing details and bugs; please report what you find.
+**Status: alpha.** Hy2desk is under active development; the latest release is v0.1.1. Expect rough edges, changing details and bugs; please report what you find.
 
 Hy2desk is a simple Hysteria 2 client for Windows, macOS and Linux: paste a `hysteria2://` link, press the power button, browse.
 
@@ -16,7 +16,7 @@ Hy2desk is a simple Hysteria 2 client for Windows, macOS and Linux: paste a `hys
 Hy2desk is the desktop sibling of [Hy2droid](https://github.com/noelbennettz/Hy2droid). It keeps the same quiet, one-protocol, one-button idea and leaves out everything else:
 
 - **One protocol**: Hysteria 2 only. A profile is just the fields of a share link.
-- **One action**: connect or disconnect. There are no rules, subscriptions, routing tables or config files to edit.
+- **One action**: connect or disconnect. There are no subscriptions, user-edited rule tables or config files to edit; PAC split routing is an optional built-in list.
 - **Compact mode by default**: server address, live traffic and automatic latency tests are hidden until you switch them on under Settings → Display.
 - **HTTP and SOCKS5 proxy only**: no TUN device, no virtual network adapter, no administrator rights. Hy2desk runs the official Hysteria core as a child process with the same YAML layout Hy2droid uses, exposes a loopback HTTP proxy (default `127.0.0.1:8080`) and SOCKS5 proxy (`127.0.0.1:1080`), and points the system HTTP proxy at it while connected. An optional PAC mode (off by default under Settings → System proxy) sends local hosts and a chosen direct list (Local only, Mainland China, Iran or Russia) direct and everything else through the proxy.
 - **No account, no telemetry, no ads.** AGPL-3.0.
@@ -85,7 +85,7 @@ scripts/core.sh fetch            # downloads and verifies the core for this host
 
 `scripts/core.sh fetch --all` fetches every pinned platform (Linux, Windows, macOS arm64 and x64). Set `HY2_GITHUB_MIRROR=https://gh-proxy.com/` if GitHub release downloads are slow. Use `scripts/core.sh verify` to check hashes.
 
-Tests: `:shared:test` runs the ported pure-Kotlin tests (link parsing, YAML, diagnostics, redaction); `:desktopApp:test` runs an end-to-end test that starts a local Hysteria 2 server, connects the bundled core with `lazy: true`, sends an HTTP proxy request and a SOCKS5 request through the counting relay, and checks byte counters. The packaged app also has a headless smoke test, `hy2desk --self-test`, which checks that the bundled core runs and that system proxy capture/apply/restore leaves the host settings unchanged. CI runs the tests on Windows, macOS (arm64 and x64) and Linux, and runs `--self-test` on every packaged build.
+Tests: `:shared:test` runs the ported pure-Kotlin tests (link parsing, YAML, diagnostics, redaction); `:desktopApp:test` runs an end-to-end test that starts a local Hysteria 2 server, connects the bundled core with `lazy: true`, sends an HTTP proxy request and a SOCKS5 request through the counting relay, and checks byte counters, plus PAC script/server checks, QR round-trip decoding, string and store tests. The packaged app also has a headless smoke test, `hy2desk --self-test`, which checks that the bundled core runs and that system proxy capture/apply/restore (manual proxy and PAC auto-config) leaves the host settings unchanged. CI runs the tests on Windows, macOS (arm64 and x64) and Linux, and runs `--self-test` on every packaged build.
 
 ## Documentation
 

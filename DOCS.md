@@ -362,7 +362,8 @@ tests. JSON writes are atomic (temporary file then rename).
 ## Building and tooling
 
 Requirements: JDK 17, network access for Gradle dependencies and the pinned
-Hysteria core, and Python 3 for the check scripts and icon generator. Native
+Hysteria core, and Python 3 for the check scripts, icon generator and PAC
+domain-list generator. Native
 installers are built with the JDK's `jpackage`, so each OS must be packaged on
 that OS (or in its GitHub Actions runner).
 
@@ -383,10 +384,10 @@ freshly installed package gets its dock icon and URL handlers before the first
 launch.
 
 App version: `appVersion` in `desktopApp/build.gradle.kts` and `AppInfo.VERSION`
-in `desktopApp/src/main/kotlin/.../AppViewModel.kt` (currently `0.1.0`). macOS packages use `macPackageVersion`
-(`1.0.0`): `jpackage` on macOS rejects a leading zero in `--app-version`. CI
-renames the DMG with the marketing version and architecture
-(`hy2desk-0.1.0-arm64.dmg`, `hy2desk-0.1.0-x64.dmg`).
+in `desktopApp/src/main/kotlin/.../AppViewModel.kt` (currently `0.1.1`). macOS packages use `macPackageVersion`
+(`1.0.1` for release 0.1.1): `jpackage` on macOS rejects a leading zero in
+`--app-version`. CI renames the DMG with the marketing version and architecture
+(`hy2desk-0.1.1-arm64.dmg`, `hy2desk-0.1.1-x64.dmg`).
 
 **Headless smoke test.** The packaged launcher supports:
 
@@ -398,11 +399,14 @@ hy2desk --self-test
 `--self-test` checks that the bundled core resource exists and runs
 (`hysteria version`), and, where the desktop is supported, exercises the system
 proxy: capture the current settings, apply `127.0.0.1:18099`, confirm the state
-changed, restore the snapshot, and confirm the settings match the original
-exactly. On desktops without system-proxy support it prints `SKIP`. CI runs it
-against every packaged build: `desktopApp/build/compose/binaries/main/app/`
-contains `hy2desk.app/Contents/MacOS/hy2desk` (macOS), `hy2desk/hy2desk.exe`
-(Windows), or `hy2desk/bin/hy2desk` (Linux).
+changed, restore the snapshot, confirm the settings match the original exactly,
+then start the loopback PAC server, fetch and verify its script, apply the PAC
+auto-config URL, confirm the change, restore the snapshot and confirm the
+settings match again. On desktops without system-proxy support it prints `SKIP`.
+CI runs it against every packaged build:
+`desktopApp/build/compose/binaries/main/app/` contains
+`hy2desk.app/Contents/MacOS/hy2desk` (macOS), `hy2desk/hy2desk.exe` (Windows),
+or `hy2desk/bin/hy2desk` (Linux).
 
 **Icon generation.** `scripts/gen-icons.py` draws the app icon (the Hysteria "H"
 mark shared with Hy2droid: dark rounded plate, white bars, amber crossbar) and
@@ -477,7 +481,8 @@ Workflows live in `.github/workflows/`:
   - `package`: matrix producing the Windows MSI, Linux DEB, macOS arm64 DMG and
     macOS x64 DMG. After packaging, each job runs `hy2desk --version` and
     `hy2desk --self-test` from the unpacked app image (including the real system
-    proxy apply/restore check on Windows and macOS), renames DMGs with the
+    proxy and PAC auto-config apply/restore checks on Windows, macOS and GNOME),
+    renames DMGs with the
     marketing version and architecture, writes `SHA256SUMS.txt`, and uploads the
     artifacts.
   - `prune`: runs after the others and keeps only the newest three runs of
@@ -502,22 +507,23 @@ are read-only by default; `actions: write` is granted only to prune jobs (which
 do not run on pull requests in `build.yml`) and `contents: write` only to the
 release publish job.
 
-Artifact names: `hy2desk-0.1.0.msi`, `hy2desk-0.1.0-arm64.dmg`,
-`hy2desk-0.1.0-x64.dmg`, `hy2desk_0.1.0-1_amd64.deb`. Builds are not code-signed
+Artifact names: `hy2desk-0.1.1.msi`, `hy2desk-0.1.1-arm64.dmg`,
+`hy2desk-0.1.1-x64.dmg`, `hy2desk_0.1.1-1_amd64.deb`. Builds are not code-signed
 yet; there is no attestation step.
 
 ## Release procedure
 
-1. Decide the version (currently `0.1.0`). Update `appVersion` in
+1. Decide the version (currently `0.1.1`). Update `appVersion` in
    `desktopApp/build.gradle.kts` and `AppInfo.VERSION` in `AppViewModel.kt`; keep
-   `macPackageVersion` at a value macOS accepts (`1.0.0` for this first release).
+   `macPackageVersion` at a value macOS accepts (`1.0.1` for release 0.1.1:
+   same major.minor stream, non-zero leading component).
 2. Update `README.md` / `DOCS.md` when behaviour or filenames change; run
    `scripts/check-style.sh`, `scripts/check-docs.sh` and `./gradlew test`.
 3. Commit with `git commit -s`, then tag and push:
 
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
 
 4. `.github/workflows/release.yml` builds the four packages, runs the packaged
@@ -556,6 +562,13 @@ yet; there is no attestation step.
   stale snapshot. If a proxy edit by another app happened while Hy2desk was
   connected, restoring overwrites it with the snapshot taken at connect time;
   this is the same trade-off every proxy client makes.
+- **PAC server.** The PAC auto-config server binds `127.0.0.1` only and serves
+  just the generated script; the script contains the local proxy port and public
+  domain suffixes, never profile credentials. Any local process can fetch it,
+  which reveals only that port and the selected direct list.
+- **Share QR code.** The QR code and the selectable link in the Share dialog
+  contain the profile password, like the copied link itself. Treat the dialog as
+  a secret; the app does not clear the clipboard after copying.
 - **Logs and exports are redacted.** Core output is passed through `Redact`
   before being stored or shown; `auth`, `username`, `password` YAML scalars and
   `hysteria2://` URIs are masked, and the exported session YAML is redacted with
@@ -650,7 +663,7 @@ secrets. There is no cloud sync or account.
 ### Is Hy2desk free, and why is it alpha?
 
 Yes, free software under AGPL-3.0, no account, no ads, no telemetry. It is alpha
-because the first release (v0.1.0) is still being tested across the three
+because the latest release (v0.1.1) is still being tested across the three
 platforms; expect rough edges and report them.
 
 ### Which systems are supported?
@@ -662,8 +675,10 @@ package yet.
 ### Does it support Hysteria 1, TUIC, VLESS, subscriptions or rule-based routing?
 
 No. Hy2desk is Hysteria 2 only, one `hysteria2://` link per profile, no
-subscriptions, no rules, no split tunnelling. That is the point: it is the
-Hy2droid idea on the desktop.
+subscriptions, no user-edited rules and no per-app routing. Its only split
+routing is the optional built-in PAC direct list (Local only, Mainland China,
+Iran or Russia) under System proxy; there is no rule editor or TUN. That is the
+point: it is the Hy2droid idea on the desktop.
 
 ### Why not TUN, so every app is proxied?
 
@@ -686,12 +701,12 @@ established on the first proxied request. Errors such as a wrong password or a
 blocked UDP port therefore appear as a hint after the first request, not at
 power-on.
 
-### Why is the macOS app version 1.0.0 when the release is 0.1.0?
+### Why is the macOS app version 1.0.1 when the release is 0.1.1?
 
 `jpackage` on macOS refuses an `--app-version` whose first component is zero.
-The app bundle and DMG use 1.0.0 internally; CI renames the downloaded DMG to the
-marketing version and architecture (`hy2desk-0.1.0-arm64.dmg` /
-`hy2desk-0.1.0-x64.dmg`).
+The app bundle and DMG use 1.0.1 internally; CI renames the downloaded DMG to the
+marketing version and architecture (`hy2desk-0.1.1-arm64.dmg` /
+`hy2desk-0.1.1-x64.dmg`).
 
 ### Does the app collect anything or check for updates?
 

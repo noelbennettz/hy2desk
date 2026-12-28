@@ -91,9 +91,13 @@ class PacServer {
                 socket.soTimeout = 5_000
                 val input = socket.getInputStream().bufferedReader(Charsets.US_ASCII)
                 val requestLine = input.readLine() ?: return
-                while (true) {
+                if (requestLine.length > MAX_REQUEST_LINE) return
+                var headers = 0
+                while (headers < MAX_HEADER_LINES) {
                     val line = input.readLine() ?: break
                     if (line.isEmpty()) break
+                    if (line.length > MAX_HEADER_LINE) return
+                    headers++
                 }
                 val parts = requestLine.split(" ")
                 val method = parts.getOrNull(0).orEmpty()
@@ -117,5 +121,13 @@ class PacServer {
             }
         } catch (_: Exception) {
         }
+    }
+
+    private companion object {
+        // Loopback-only server, but cap request lines so a local client cannot
+        // make the reader allocate an unbounded line.
+        const val MAX_REQUEST_LINE = 512
+        const val MAX_HEADER_LINE = 4096
+        const val MAX_HEADER_LINES = 64
     }
 }

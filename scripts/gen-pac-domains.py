@@ -36,7 +36,7 @@ def download_data_dir(tmp: pathlib.Path) -> pathlib.Path:
     with urllib.request.urlopen(TARBALL, timeout=120) as response:
         payload = response.read()
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as archive:
-        archive.extractall(tmp)
+        archive.extractall(tmp, filter="data")
     roots = [p for p in tmp.iterdir() if p.is_dir()]
     if not roots:
         raise SystemExit("downloaded tarball has no top-level directory")

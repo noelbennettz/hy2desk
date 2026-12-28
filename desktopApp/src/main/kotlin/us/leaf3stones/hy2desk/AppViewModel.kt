@@ -101,7 +101,7 @@ data class Ports(val http: Int = 8080, val socks: Int = 1080)
 data class UiNotification(val title: String, val message: String, val error: Boolean = true)
 
 object AppInfo {
-    const val VERSION = "0.1.0"
+    const val VERSION = "0.1.1"
     const val SOURCE_URL = "https://github.com/noelbennettz/hy2desk"
     const val RELEASES_URL = "https://github.com/noelbennettz/hy2desk/releases"
 }
@@ -742,13 +742,14 @@ class AppViewModel(
         val redacted = Redact.logLine(line)
         try {
             if (!Files.exists(logFile) || Files.size(logFile) < MAX_CORE_LOG_BYTES) {
+                // The log file is created and restricted before the core starts;
+                // rewriting its mode per line is unnecessary syscall overhead.
                 Files.writeString(
                     logFile,
                     redacted + "\n",
                     StandardOpenOption.CREATE,
                     StandardOpenOption.APPEND,
                 )
-                AppPaths.restrictFile(logFile)
             }
         } catch (_: Exception) {
         }

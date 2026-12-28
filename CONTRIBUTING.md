@@ -11,8 +11,8 @@ reporting and ads.
 - JDK 17 — Gradle refuses to start without it.
 - No Android SDK, no NDK. The official Hysteria 2 core binaries are fetched from
   the upstream release and pinned by SHA-256 in `core/core.properties`.
-- Python 3 only for `scripts/gen-icons.py`, `scripts/check-style.sh` and
-  `scripts/check-docs.sh`.
+- Python 3 only for `scripts/gen-icons.py`, `scripts/gen-pac-domains.py`,
+  `scripts/check-style.sh` and `scripts/check-docs.sh`.
 
 ```bash
 export JAVA_HOME=/path/to/jdk17
@@ -101,8 +101,10 @@ run names the commit that is missing it.
 - TUN / VPN mode, virtual network adapters, or anything that needs administrator
   or root rights. V1 is deliberately HTTP and SOCKS5 proxy only.
 - Other protocols (Hysteria 1, TUIC, VLESS, Trojan, Shadowsocks, …),
-  subscriptions, rule-based routing, split tunnelling or a config-file editor.
-  Hy2desk stays a one-protocol, one-link, one-button client.
+  subscriptions, a user-edited routing rule engine or config-file editor.
+  Hy2desk stays a one-protocol, one-link, one-button client; its only split
+  routing is the optional built-in PAC direct list (Local only, Mainland China,
+  Iran, Russia).
 - Telemetry, analytics, crash-reporting SDKs, ad SDKs, "phone home" update
   checks, or anything that sends data anywhere except the user's own server and
   the latency probe targets.
