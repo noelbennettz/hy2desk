@@ -30,9 +30,10 @@ with at its tag.
 name, host, port, password, SNI, obfuscation password, certificate policy,
 Brutal bandwidth hints and QUIC fast open. Multiple profiles are supported;
 re-importing the same node updates the existing entry instead of adding a
-duplicate (the same `ProfileMerge` rules as Hy2droid). The profile selected for
-connection and the profile carrying the live connection cannot be deleted; select
-another profile (and disconnect if needed) first.
+duplicate (the same `ProfileMerge` rules as Hy2droid). The profile carrying an
+active session (connecting, connected or disconnecting) cannot be deleted;
+disconnect first, then delete it. While disconnected any profile, including the
+selected one, can be deleted after confirmation and the selection moves on.
 
 **Adding a profile.** Four ways, all leading to the same dialog:
 
@@ -177,7 +178,8 @@ Apps that ignore the system proxy still bypass both modes.
   double click brings it forward. macOS shows the menu when the menu bar icon is
   clicked.
 - Closing the window hides it to the tray (*Close window to tray*, on by
-  default). The main window starts at 430×640, is resizable, and remembers its
+  default; the AWT window is hidden explicitly so the close button also works
+  after a hidden-to-tray start). The main window starts at 430×640, is resizable, and remembers its
   last size and position (`window` in `settings.json`); bounds saved on a screen
   that is no longer attached are clamped back onto the current desktop. On
   Wayland the compositor chooses top-level positions, so only the size is

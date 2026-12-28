@@ -66,8 +66,6 @@
  "delete_profile_message": "« %1$s » et son mot de passe seront supprimés. Cette action est irréversible.",
  "delete_profile_in_use_title": "Profil en cours d’utilisation",
  "delete_profile_in_use_message": "« %1$s » porte la connexion en ce moment. Déconnectez-vous d’abord, puis supprimez-le.",
- "delete_profile_selected_title": "Profil sélectionné",
- "delete_profile_selected_message": "« %1$s » est actuellement sélectionné pour la connexion. Sélectionnez un autre profil avant de le supprimer.",
  "settings_title": "Paramètres",
  "section_display": "Apparence",
  "settings_show_address": "Afficher l'adresse du serveur",

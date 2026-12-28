@@ -66,8 +66,6 @@
  "delete_profile_message": "«%1$s» и его пароль будут удалены. Это нельзя отменить.",
  "delete_profile_in_use_title": "Профиль используется",
  "delete_profile_in_use_message": "«%1$s» сейчас обеспечивает подключение. Сначала отключитесь, затем удалите его.",
- "delete_profile_selected_title": "Профиль выбран",
- "delete_profile_selected_message": "«%1$s» сейчас выбран для подключения. Сначала выберите другой профиль, затем удалите его.",
  "settings_title": "Настройки",
  "section_display": "Оформление",
  "settings_show_address": "Показывать адрес сервера",

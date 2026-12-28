@@ -66,8 +66,6 @@
  "delete_profile_message": "“%1$s” and its password will be removed. This cannot be undone.",
  "delete_profile_in_use_title": "Profile in use",
  "delete_profile_in_use_message": "“%1$s” is carrying the connection right now. Disconnect first, then delete it.",
- "delete_profile_selected_title": "Profile selected",
- "delete_profile_selected_message": "“%1$s” is currently selected for connection. Select another profile first, then delete it.",
  "settings_title": "Settings",
  "section_display": "Display",
  "settings_show_address": "Show server address",

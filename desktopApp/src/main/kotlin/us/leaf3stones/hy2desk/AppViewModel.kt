@@ -75,19 +75,10 @@ internal fun shouldStartHidden(
     hasInitialLink: Boolean,
 ): Boolean = startHiddenSetting && trayAvailable && hasProfiles && !hasInitialLink
 
-enum class ProfileDeleteBlock { None, Active, Selected }
-
-/** Why [profileId] may not be deleted right now (selected or carrying the session). */
-internal fun profileDeleteBlock(
-    profileId: String,
-    selectedId: String?,
-    activeProfileId: String?,
-    isActiveSession: Boolean,
-): ProfileDeleteBlock = when {
-    isActiveSession && activeProfileId == profileId -> ProfileDeleteBlock.Active
-    selectedId == profileId -> ProfileDeleteBlock.Selected
-    else -> ProfileDeleteBlock.None
-}
+/** True while [profileId] is the profile the session is (or is about to be) built for. */
+internal fun isProfileActive(profileId: String, activeProfileId: String?, state: TunnelState): Boolean =
+    activeProfileId == profileId &&
+        (state is TunnelState.Connected || state is TunnelState.Connecting || state is TunnelState.Disconnecting)
 
 /** Delay before the [failures]-th background retry (1-based): 2s, 5s, 10s, then 30s. */
 internal fun backgroundRetryDelayMs(failures: Int): Long =
@@ -337,7 +328,7 @@ class AppViewModel(
         }
         _selectedId.value = id
         persistSettings(_settings.value.copy(selectedProfileId = id))
-        val gen = beginSession()
+        val gen = beginSession(profile.id)
         launchSession(profile, gen, background = false, teardownFirst = true)
     }
 
@@ -373,16 +364,9 @@ class AppViewModel(
 
     fun deleteProfile(id: String) {
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return
-        when (profileDeleteBlock(id, _selectedId.value, _activeProfileId.value, isProfileInUse(id))) {
-            ProfileDeleteBlock.Active -> {
-                toast(translator().t("delete_profile_in_use_message", profile.name))
-                return
-            }
-            ProfileDeleteBlock.Selected -> {
-                toast(translator().t("delete_profile_selected_message", profile.name))
-                return
-            }
-            ProfileDeleteBlock.None -> Unit
+        if (isProfileInUse(id)) {
+            toast(translator().t("delete_profile_in_use_message", profile.name))
+            return
         }
         val list = _profiles.value.filterNot { it.id == id }
         persistProfiles(list)
@@ -394,11 +378,7 @@ class AppViewModel(
         }
     }
 
-    fun isProfileInUse(id: String): Boolean {
-        val st = _tunnelState.value
-        return _activeProfileId.value == id &&
-            (st is TunnelState.Connected || st is TunnelState.Connecting || st is TunnelState.Disconnecting)
-    }
+    fun isProfileInUse(id: String): Boolean = isProfileActive(id, _activeProfileId.value, _tunnelState.value)
 
     fun shareProfile(profile: Profile) {
         copyToClipboard(HysteriaUri.build(profile))
@@ -565,14 +545,17 @@ class AppViewModel(
         val profile = _profiles.value.firstOrNull { it.id == profileId } ?: return
         _selectedId.value = profile.id
         persistSettings(_settings.value.copy(selectedProfileId = profile.id))
-        val gen = beginSession()
+        val gen = beginSession(profile.id)
         launchSession(profile, gen, background)
     }
 
     /** Start a new session generation and reset the state shared by every connect path. */
-    private fun beginSession(): Int {
+    private fun beginSession(profileId: String): Int {
         val gen = ++sessionGen
         autoReconnectFailures = 0
+        // Mark the target as active from the start so Connecting is covered by
+        // the delete guard and the tray status shows the right profile.
+        _activeProfileId.value = profileId
         _tunnelState.value = TunnelState.Connecting
         _problem.value = null
         _systemProxyNotice.value = null
@@ -747,6 +730,7 @@ class AppViewModel(
 
     private fun showConnectionFailure(message: String) {
         if (_tunnelState.value !is TunnelState.Connecting) return
+        _activeProfileId.value = null
         _tunnelState.value = TunnelState.Error(message)
         val t = translator()
         _notifications.tryEmit(
@@ -794,6 +778,7 @@ class AppViewModel(
             AppPaths.log("core exited unexpectedly")
             sessionGen++
             teardownLocked(restoreProxy = true)
+            _activeProfileId.value = profile?.id
             if (profile != null) {
                 nextGen = sessionGen
                 _tunnelState.value = TunnelState.Connecting
@@ -880,6 +865,7 @@ class AppViewModel(
             sessionMutex.withLock {
                 if (gen != sessionGen) return@withLock
                 teardownLocked(restoreProxy = true)
+                _activeProfileId.value = null
                 _tunnelState.value = TunnelState.Idle
             }
         }
@@ -937,7 +923,6 @@ class AppViewModel(
         }
         deleteSessionConfig()
         _ports.value = Ports()
-        _activeProfileId.value = null
         _problem.value = null
         _systemProxyNotice.value = null
     }

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import us.leaf3stones.hy2desk.core.TunnelState
 import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.data.ProfileStore
 import us.leaf3stones.hy2desk.data.ProxySnapshot
@@ -120,16 +121,13 @@ class StoresTest {
     }
 
     @Test
-    fun `selected and active profiles cannot be deleted`() {
-        fun block(id: String, selected: String?, active: String?, inUse: Boolean) =
-            profileDeleteBlock(id, selectedId = selected, activeProfileId = active, isActiveSession = inUse)
-
-        assertEquals(ProfileDeleteBlock.Active, block("a", "a", "a", true))
-        assertEquals(ProfileDeleteBlock.Active, block("a", "b", "a", true))
-        assertEquals(ProfileDeleteBlock.Selected, block("a", "a", null, false))
-        assertEquals(ProfileDeleteBlock.Selected, block("a", "a", "b", true))
-        assertEquals(ProfileDeleteBlock.None, block("b", "a", "a", true))
-        assertEquals(ProfileDeleteBlock.None, block("a", "b", null, false))
+    fun `only the profile carrying an active session is blocked from deletion`() {
+        assertTrue(isProfileActive("a", "a", TunnelState.Connecting))
+        assertTrue(isProfileActive("a", "a", TunnelState.Connected))
+        assertTrue(isProfileActive("a", "a", TunnelState.Disconnecting))
+        assertFalse(isProfileActive("a", "a", TunnelState.Idle))
+        assertFalse(isProfileActive("a", "b", TunnelState.Connected))
+        assertFalse(isProfileActive("a", null, TunnelState.Connected))
     }
 
     @Test

@@ -187,24 +187,21 @@ fun main(args: Array<String>) {
         fun showMain(openSettings: Boolean = false) {
             windowVisible = true
             if (openSettings) vm.requestOpenSettings()
-            appWindow?.let { window ->
-                window.isVisible = true
-                window.toFront()
-                window.requestFocus()
-            }
+        }
+
+        fun hideMain() {
+            saveWindowBounds()
+            windowVisible = false
         }
 
         fun toggleMain() {
-            if (windowVisible) {
-                saveWindowBounds()
-                windowVisible = false
-            } else {
-                showMain()
-            }
+            if (windowVisible) hideMain() else showMain()
         }
 
         fun quit() {
             saveWindowBounds()
+            windowVisible = false
+            appWindow?.isVisible = false
             Notifier.shutdown()
             vm.shutdown()
             instance.release()
@@ -354,25 +351,28 @@ fun main(args: Array<String>) {
             vm.showWindowRequests.collect { showMain() }
         }
 
-        Window(
-            onCloseRequest = {
-                saveWindowBounds()
-                if (vm.settings.value.closeToTray && trayAvailable) {
-                    windowVisible = false
-                } else {
-                    quit()
+        if (windowVisible) {
+            Window(
+                onCloseRequest = {
+                    if (vm.settings.value.closeToTray && trayAvailable) {
+                        hideMain()
+                    } else {
+                        quit()
+                    }
+                },
+                state = windowState,
+                title = "Hy2desk",
+                icon = appIcon,
+            ) {
+                LaunchedEffect(Unit) {
+                    window.minimumSize = Dimension(380, 540)
                 }
-            },
-            visible = windowVisible,
-            state = windowState,
-            title = "Hy2desk",
-            icon = appIcon,
-        ) {
-            LaunchedEffect(Unit) {
-                window.minimumSize = Dimension(380, 540)
+                DisposableEffect(Unit) {
+                    onDispose { appWindow = null }
+                }
+                SideEffect { appWindow = window }
+                App(vm)
             }
-            SideEffect { appWindow = window }
-            App(vm)
         }
     }
 }

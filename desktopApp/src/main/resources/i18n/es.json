@@ -66,8 +66,6 @@
  "delete_profile_message": "Se eliminará «%1$s» y su contraseña. Esta acción no se puede deshacer.",
  "delete_profile_in_use_title": "Perfil en uso",
  "delete_profile_in_use_message": "«%1$s» es el que mantiene la conexión ahora mismo. Desconéctate primero y luego elimínalo.",
- "delete_profile_selected_title": "Perfil seleccionado",
- "delete_profile_selected_message": "«%1$s» es el perfil seleccionado actualmente para conectar. Selecciona otro perfil primero y luego elimínalo.",
  "settings_title": "Ajustes",
  "section_display": "Apariencia",
  "settings_show_address": "Mostrar la dirección del servidor",
