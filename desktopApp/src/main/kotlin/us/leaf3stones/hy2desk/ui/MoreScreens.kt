@@ -49,6 +49,7 @@ import us.leaf3stones.hy2desk.data.Profile
 import us.leaf3stones.hy2desk.i18n.LocalStrings
 import us.leaf3stones.hy2desk.i18n.Strings
 import us.leaf3stones.hy2desk.platform.Autostart
+import us.leaf3stones.hy2desk.proxy.PacScript
 import us.leaf3stones.hy2desk.quiet
 import java.util.UUID
 
@@ -327,6 +328,15 @@ fun SettingsScreen(
                     vm::setPacRouting,
                     enabled = vm.peerSupported && settings.autoSystemProxy,
                 )
+                if (settings.pacRouting) {
+                    RowDivider()
+                    DropdownRow(
+                        title = s["pac_list"],
+                        valueText = s["pac_list_${settings.pacList}"],
+                        options = PacScript.LIST_IDS.map { it to s["pac_list_$it"] },
+                        onSelect = vm::setPacList,
+                    )
+                }
                 RowDivider()
                 if (!vm.peerSupported) {
                     Note(s["proxy_auto_unavailable"])

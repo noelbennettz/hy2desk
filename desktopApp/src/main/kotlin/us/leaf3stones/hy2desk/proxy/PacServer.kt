@@ -19,6 +19,7 @@ class PacServer {
     private var server: ServerSocket? = null
     private var pool: ExecutorService? = null
     private var scriptPort = -1
+    private var scriptList = ""
 
     @Volatile
     private var body: ByteArray = ByteArray(0)
@@ -28,16 +29,17 @@ class PacServer {
 
     val isRunning: Boolean get() = server?.isClosed == false
 
-    /** Start serving a PAC script for [proxyPort]; returns the URL or null on failure. */
+    /** Start serving a PAC script for [proxyPort] and direct-list [list]; returns the URL or null. */
     @Synchronized
-    fun start(proxyPort: Int): String? {
+    fun start(proxyPort: Int, list: String = "local"): String? {
         val current = server
-        if (current != null && !current.isClosed && scriptPort == proxyPort) return url
+        if (current != null && !current.isClosed && scriptPort == proxyPort && scriptList == list) return url
         stopLocked()
         return try {
             val socket = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
-            body = PacScript.render(proxyPort).toByteArray(Charsets.UTF_8)
+            body = PacScript.render(proxyPort, list).toByteArray(Charsets.UTF_8)
             scriptPort = proxyPort
+            scriptList = list
             server = socket
             val executor = Executors.newCachedThreadPool { runnable ->
                 Thread(runnable, "hy2desk-pac").apply { isDaemon = true }
@@ -63,6 +65,7 @@ class PacServer {
         quiet { pool?.shutdownNow() }
         pool = null
         scriptPort = -1
+        scriptList = ""
     }
 
     private fun acceptLoop(server: ServerSocket, executor: ExecutorService) {

@@ -28,6 +28,7 @@ class StoresTest {
         assertFalse(settings.autoTestLatency)
         assertTrue(settings.autoSystemProxy)
         assertFalse(settings.pacRouting)
+        assertEquals("local", settings.pacList)
         assertTrue(settings.autoConnectOnLaunch)
         assertFalse(settings.autostart)
         assertTrue(settings.startHiddenOnLogin)
@@ -55,8 +56,8 @@ class StoresTest {
 
         val settings = Settings(
             showAddress = true, liveTraffic = true, autoTestLatency = true, theme = "light",
-            language = "zh-TW", autoSystemProxy = false, pacRouting = true, autostart = true,
-            startHiddenOnLogin = false, closeToTray = false,
+            language = "zh-TW", autoSystemProxy = false, pacRouting = true, pacList = "iran",
+            autostart = true, startHiddenOnLogin = false, closeToTray = false,
             autoConnectOnLaunch = false, selectedProfileId = "id-2",
             window = WindowBounds(x = 120, y = 80, width = 460, height = 640, positionSaved = false),
         )

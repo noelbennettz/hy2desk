@@ -45,10 +45,11 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The bundled PAC split-routing list
-(desktopApp/src/main/resources/pac/direct-domains.txt) is expanded from the `cn`
-list in https://github.com/v2fly/domain-list-community, Copyright (c) 2018-2019
-V2Ray. Its licence text, as published upstream, is also bundled at
+The bundled PAC split-routing lists
+(desktopApp/src/main/resources/pac/direct-domains-{china,iran,russia}.txt) are
+expanded from the `cn`, `category-ir` and `category-ru` lists in
+https://github.com/v2fly/domain-list-community, Copyright (c) 2018-2019 V2Ray.
+Its licence text, as published upstream, is also bundled at
 desktopApp/src/main/resources/licenses/domain-list-community-LICENSE.txt.
 
 MIT License

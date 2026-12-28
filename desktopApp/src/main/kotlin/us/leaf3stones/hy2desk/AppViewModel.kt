@@ -41,6 +41,7 @@ import us.leaf3stones.hy2desk.platform.SingleInstance
 import us.leaf3stones.hy2desk.platform.SystemProxy
 import us.leaf3stones.hy2desk.platform.SystemProxyManager
 import us.leaf3stones.hy2desk.proxy.LocalProxy
+import us.leaf3stones.hy2desk.proxy.PacScript
 import us.leaf3stones.hy2desk.proxy.PacServer
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -447,8 +448,20 @@ class AppViewModel(
     /** Switch between a manual system proxy and PAC split routing while connected. */
     fun setPacRouting(enabled: Boolean) {
         persistSettings(_settings.value.copy(pacRouting = enabled))
+        reapplySystemProxy()
+    }
+
+    /** Pick which bundled direct-domain list PAC routing should bypass. */
+    fun setPacList(list: String) {
+        if (list !in PacScript.LIST_IDS || list == _settings.value.pacList) return
+        persistSettings(_settings.value.copy(pacList = list))
+        if (_settings.value.pacRouting) reapplySystemProxy()
+    }
+
+    /** Restore and re-apply the system proxy after a proxy-mode setting change. */
+    private fun reapplySystemProxy() {
         if (_tunnelState.value !is TunnelState.Connected || !_settings.value.autoSystemProxy) {
-            if (!enabled) pacServer.stop()
+            if (!_settings.value.pacRouting) pacServer.stop()
             return
         }
         proxyRetryJob?.cancel()
@@ -462,7 +475,7 @@ class AppViewModel(
                 }
                 _proxyApplied.value = false
                 _proxyResetNeeded.value = proxyManager.pendingReset
-                if (restored && !enabled) pacServer.stop()
+                if (restored) pacServer.stop()
             }
             if (restored && _tunnelState.value is TunnelState.Connected && _settings.value.autoSystemProxy) {
                 applySystemProxyForCurrentSession()
@@ -803,7 +816,7 @@ class AppViewModel(
                     if (_tunnelState.value !is TunnelState.Connected) return@launch
                     if (!_settings.value.autoSystemProxy) return@launch
                     val result = if (_settings.value.pacRouting) {
-                        val url = pacServer.start(_ports.value.http)
+                        val url = pacServer.start(_ports.value.http, _settings.value.pacList)
                         if (url == null) "pac server failed" else proxyManager.applyPac(url)
                     } else {
                         proxyManager.apply(_ports.value.http)

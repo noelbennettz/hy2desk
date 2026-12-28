@@ -36,6 +36,8 @@ data class Settings(
     val autoSystemProxy: Boolean = true,
     /** Use the system PAC auto-config for split routing instead of a manual proxy. */
     val pacRouting: Boolean = false,
+    /** Direct-list ID for PAC routing: local | china | iran | russia. */
+    val pacList: String = "local",
     val autostart: Boolean = false,
     /** A login item launch stays in the tray instead of showing the window. */
     val startHiddenOnLogin: Boolean = true,
