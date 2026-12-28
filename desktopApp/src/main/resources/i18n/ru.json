@@ -92,6 +92,8 @@
  "section_general": "General",
  "autostart": "Start on login",
  "autostart_failed": "Could not change the login item",
+ "start_hidden_on_login": "Запускать свёрнутым в трее при входе",
+ "start_hidden_on_login_summary": "Открывать сразу в трее при автоматическом запуске после входа",
  "auto_connect_on_launch": "Автоматически подключаться при запуске",
  "auto_connect_on_launch_summary": "Использовать последний выбранный профиль при открытии приложения",
  "close_to_tray": "Close window to tray",

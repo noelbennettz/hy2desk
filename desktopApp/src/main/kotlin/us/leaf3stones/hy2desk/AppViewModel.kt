@@ -67,10 +67,11 @@ internal fun shouldAutoConnectOnLaunch(initialLink: String?, settings: Settings,
  */
 internal fun shouldStartHidden(
     hiddenFlag: Boolean,
+    startHiddenSetting: Boolean,
     trayAvailable: Boolean,
     hasProfiles: Boolean,
     hasInitialLink: Boolean,
-): Boolean = hiddenFlag && trayAvailable && hasProfiles && !hasInitialLink
+): Boolean = hiddenFlag && startHiddenSetting && trayAvailable && hasProfiles && !hasInitialLink
 
 /** Delay before the [failures]-th background retry (1-based): 2s, 5s, 10s, then 30s. */
 internal fun backgroundRetryDelayMs(failures: Int): Long =
@@ -418,6 +419,9 @@ class AppViewModel(
 
     fun setAutoConnectOnLaunch(enabled: Boolean) =
         persistSettings(_settings.value.copy(autoConnectOnLaunch = enabled))
+
+    fun setStartHiddenOnLogin(enabled: Boolean) =
+        persistSettings(_settings.value.copy(startHiddenOnLogin = enabled))
 
     fun setAutoSystemProxy(enabled: Boolean) {
         persistSettings(_settings.value.copy(autoSystemProxy = enabled))

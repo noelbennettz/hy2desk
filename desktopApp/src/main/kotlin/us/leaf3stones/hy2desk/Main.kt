@@ -131,6 +131,7 @@ fun main(args: Array<String>) {
         val startHidden = remember {
             shouldStartHidden(
                 hiddenFlag = hiddenArg,
+                startHiddenSetting = vm.settings.value.startHiddenOnLogin,
                 trayAvailable = trayAvailable,
                 hasProfiles = vm.profiles.value.isNotEmpty(),
                 hasInitialLink = initialLink != null,

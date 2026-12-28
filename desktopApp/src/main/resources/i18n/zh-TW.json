@@ -92,6 +92,8 @@
  "section_general": "一般",
  "autostart": "開機時自動啟動",
  "autostart_failed": "無法變更開機自啟設定",
+ "start_hidden_on_login": "登入時隱藏到托盤",
+ "start_hidden_on_login_summary": "開機自啟動時不顯示視窗，只在托盤執行",
  "auto_connect_on_launch": "開啟時自動連線",
  "auto_connect_on_launch_summary": "開啟 App 時使用上次選定的設定檔連線",
  "close_to_tray": "關閉視窗時縮到托盤",

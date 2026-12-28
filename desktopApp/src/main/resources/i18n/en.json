@@ -92,6 +92,8 @@
  "section_general": "General",
  "autostart": "Start on login",
  "autostart_failed": "Could not change the login item",
+ "start_hidden_on_login": "Start hidden in tray on login",
+ "start_hidden_on_login_summary": "Open straight to the tray when started automatically at login",
  "auto_connect_on_launch": "Connect automatically on launch",
  "auto_connect_on_launch_summary": "Use the last selected profile when the app opens",
  "close_to_tray": "Close window to tray",

@@ -29,6 +29,7 @@ class StoresTest {
         assertTrue(settings.autoSystemProxy)
         assertTrue(settings.autoConnectOnLaunch)
         assertFalse(settings.autostart)
+        assertTrue(settings.startHiddenOnLogin)
         assertTrue(settings.closeToTray)
         assertEquals("system", settings.theme)
         assertEquals("system", settings.language)
@@ -53,7 +54,8 @@ class StoresTest {
 
         val settings = Settings(
             showAddress = true, liveTraffic = true, autoTestLatency = true, theme = "light",
-            language = "zh-TW", autoSystemProxy = false, autostart = true, closeToTray = false,
+            language = "zh-TW", autoSystemProxy = false, autostart = true,
+            startHiddenOnLogin = false, closeToTray = false,
             autoConnectOnLaunch = false, selectedProfileId = "id-2",
             window = WindowBounds(x = 120, y = 80, width = 460, height = 640, positionSaved = false),
         )
@@ -87,12 +89,37 @@ class StoresTest {
     }
 
     @Test
-    fun `a hidden login launch needs a tray, a profile and no link to import`() {
-        assertTrue(shouldStartHidden(true, trayAvailable = true, hasProfiles = true, hasInitialLink = false))
-        assertFalse(shouldStartHidden(false, trayAvailable = true, hasProfiles = true, hasInitialLink = false))
-        assertFalse(shouldStartHidden(true, trayAvailable = false, hasProfiles = true, hasInitialLink = false))
-        assertFalse(shouldStartHidden(true, trayAvailable = true, hasProfiles = false, hasInitialLink = false))
-        assertFalse(shouldStartHidden(true, trayAvailable = true, hasProfiles = true, hasInitialLink = true))
+    fun `a hidden login launch needs the setting, a tray, a profile and no link to import`() {
+        assertTrue(
+            shouldStartHidden(
+                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+            ),
+        )
+        assertFalse(
+            shouldStartHidden(
+                false, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+            ),
+        )
+        assertFalse(
+            shouldStartHidden(
+                true, startHiddenSetting = false, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+            ),
+        )
+        assertFalse(
+            shouldStartHidden(
+                true, startHiddenSetting = true, trayAvailable = false, hasProfiles = true, hasInitialLink = false,
+            ),
+        )
+        assertFalse(
+            shouldStartHidden(
+                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = false, hasInitialLink = false,
+            ),
+        )
+        assertFalse(
+            shouldStartHidden(
+                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = true,
+            ),
+        )
     }
 
     @Test

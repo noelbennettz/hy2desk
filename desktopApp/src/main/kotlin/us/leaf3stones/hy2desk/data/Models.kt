@@ -35,6 +35,8 @@ data class Settings(
     val language: String = "system",
     val autoSystemProxy: Boolean = true,
     val autostart: Boolean = false,
+    /** A login item launch stays in the tray instead of showing the window. */
+    val startHiddenOnLogin: Boolean = true,
     val closeToTray: Boolean = true,
     /** Connect to the last selected profile when the app starts (normal launch only). */
     val autoConnectOnLaunch: Boolean = true,

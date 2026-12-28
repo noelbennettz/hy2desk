@@ -92,6 +92,8 @@
  "section_general": "General",
  "autostart": "Start on login",
  "autostart_failed": "Could not change the login item",
+ "start_hidden_on_login": "البدء مخفيًا في شريط النظام عند تسجيل الدخول",
+ "start_hidden_on_login_summary": "الفتح مباشرة في شريط النظام عند التشغيل التلقائي عند تسجيل الدخول",
  "auto_connect_on_launch": "الاتصال تلقائيًا عند التشغيل",
  "auto_connect_on_launch_summary": "استخدام آخر ملف شخصي محدد عند فتح التطبيق",
  "close_to_tray": "Close window to tray",

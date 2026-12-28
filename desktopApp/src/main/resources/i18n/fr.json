@@ -92,6 +92,8 @@
  "section_general": "General",
  "autostart": "Start on login",
  "autostart_failed": "Could not change the login item",
+ "start_hidden_on_login": "Démarrer dans la zone de notification à l’ouverture de session",
+ "start_hidden_on_login_summary": "Ouvrir directement dans la zone de notification au démarrage automatique",
  "auto_connect_on_launch": "Se connecter automatiquement au démarrage",
  "auto_connect_on_launch_summary": "Utiliser le dernier profil sélectionné à l’ouverture de l’application",
  "close_to_tray": "Close window to tray",

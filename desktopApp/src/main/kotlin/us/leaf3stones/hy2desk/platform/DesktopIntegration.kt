@@ -12,7 +12,10 @@ object Autostart {
     private const val WIN_RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val WIN_VALUE = "hy2desk"
 
-    /** Passed to a login launch so the window starts hidden in the tray. */
+    /**
+     * Passed to a login launch; the Start hidden in tray on login setting and
+     * the tray/profile/link fallbacks decide whether the window is hidden.
+     */
     const val HIDDEN_FLAG = "--hidden"
 
     /** jpackage sets this to the native launcher; absent when run from Gradle. */
