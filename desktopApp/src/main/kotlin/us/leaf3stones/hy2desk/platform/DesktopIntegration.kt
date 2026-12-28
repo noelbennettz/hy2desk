@@ -12,10 +12,41 @@ object Autostart {
     private const val WIN_RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val WIN_VALUE = "hy2desk"
 
+    /** Passed to a login launch so the window starts hidden in the tray. */
+    const val HIDDEN_FLAG = "--hidden"
+
     /** jpackage sets this to the native launcher; absent when run from Gradle. */
     private val appPath: String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
     val supported: Boolean get() = appPath != null
+
+    internal fun windowsCommand(exe: String): String = "\"$exe\" $HIDDEN_FLAG"
+
+    internal fun linuxEntry(exe: String): String =
+        """
+        [Desktop Entry]
+        Type=Application
+        Name=Hy2desk
+        Comment=A simple Hysteria 2 client
+        Exec="${exe.replace("\"", "\\\"")}" $HIDDEN_FLAG
+        Terminal=false
+        X-GNOME-Autostart-enabled=true
+        """.trimIndent() + "\n"
+
+    internal fun macPlist(exe: String): String =
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
+          "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key><string>us.leaf3stones.hy2desk</string>
+            <key>ProgramArguments</key>
+            <array><string>${xmlEscape(exe)}</string><string>$HIDDEN_FLAG</string></array>
+            <key>RunAtLoad</key><true/>
+        </dict>
+        </plist>
+        """.trimIndent() + "\n"
 
     private fun linuxFile(): Path {
         val base = System.getenv("XDG_CONFIG_HOME")?.takeIf { it.isNotBlank() }
@@ -39,7 +70,8 @@ object Autostart {
                 "windows" -> {
                     val r = if (enabled) {
                         SystemProxy.exec(
-                            "reg", "add", WIN_RUN_KEY, "/v", WIN_VALUE, "/t", "REG_SZ", "/d", "\"$exe\"", "/f",
+                            "reg", "add", WIN_RUN_KEY, "/v", WIN_VALUE, "/t", "REG_SZ", "/d",
+                            windowsCommand(exe), "/f",
                         )
                     } else {
                         SystemProxy.exec("reg", "delete", WIN_RUN_KEY, "/v", WIN_VALUE, "/f")
@@ -53,22 +85,7 @@ object Autostart {
                         true
                     } else {
                         Files.createDirectories(plist.parent)
-                        Files.writeString(
-                            plist,
-                            """
-                            <?xml version="1.0" encoding="UTF-8"?>
-                            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
-                              "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-                            <plist version="1.0">
-                            <dict>
-                                <key>Label</key><string>us.leaf3stones.hy2desk</string>
-                                <key>ProgramArguments</key>
-                                <array><string>${xmlEscape(exe)}</string></array>
-                                <key>RunAtLoad</key><true/>
-                            </dict>
-                            </plist>
-                            """.trimIndent() + "\n",
-                        )
+                        Files.writeString(plist, macPlist(exe))
                         true
                     }
                 }
@@ -79,18 +96,7 @@ object Autostart {
                         true
                     } else {
                         Files.createDirectories(file.parent)
-                        Files.writeString(
-                            file,
-                            """
-                            [Desktop Entry]
-                            Type=Application
-                            Name=Hy2desk
-                            Comment=A simple Hysteria 2 client
-                            Exec="${exe.replace("\"", "\\\"")}"
-                            Terminal=false
-                            X-GNOME-Autostart-enabled=true
-                            """.trimIndent() + "\n",
-                        )
+                        Files.writeString(file, linuxEntry(exe))
                         true
                     }
                 }

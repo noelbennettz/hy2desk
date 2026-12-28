@@ -118,6 +118,7 @@ fun main(args: Array<String>) {
         return
     }
 
+    val hiddenArg = args.contains("--hidden")
     val trayAvailable = TraySupport.isAvailable()
     val useGtkTrayMenu = AppPaths.os == "linux" && trayAvailable && GtkTrayMenu.isAvailable()
     AppPaths.log(
@@ -127,7 +128,18 @@ fun main(args: Array<String>) {
 
     application {
         val vm = remember { AppViewModel(initialLink = initialLink, traySupported = trayAvailable) }
-        var windowVisible by remember { mutableStateOf(true) }
+        val startHidden = remember {
+            shouldStartHidden(
+                hiddenFlag = hiddenArg,
+                trayAvailable = trayAvailable,
+                hasProfiles = vm.profiles.value.isNotEmpty(),
+                hasInitialLink = initialLink != null,
+            ).also { hidden ->
+                if (hidden) AppPaths.log("starting hidden in the tray")
+                else if (hiddenArg) AppPaths.log("start hidden requested but not possible; showing window")
+            }
+        }
+        var windowVisible by remember { mutableStateOf(!startHidden) }
         var appWindow by remember { mutableStateOf<java.awt.Window?>(null) }
         val savedWindow = remember { vm.settings.value.window }
         val onWayland = remember { AppPaths.isWaylandSession() }

@@ -65,7 +65,10 @@ listeners, marks the app Connected and points the system HTTP proxy at the
 counting relay. On a normal launch, with *Connect automatically on launch*
 enabled (on by default), Hy2desk starts that same sequence for the last selected
 profile immediately; opening a `hysteria2://` / `hy2://` link skips auto-connect
-and opens the Add a server dialog instead. The QUIC handshake itself happens on the first request, so
+and opens the Add a server dialog instead. A login item launch passes `--hidden`
+and stays in the tray without opening the window; when the tray is unavailable,
+there are no profiles yet, or a link launched the app, the window is shown
+instead. The QUIC handshake itself happens on the first request, so
 "Connected" means "the core is ready". Core output is watched while connected:
 
 - `connected to server` clears any earlier hint;
@@ -76,9 +79,16 @@ and opens the Add a server dialog instead. The QUIC handshake itself happens on 
 - clicking another profile while connected switches to it: the current session
   is torn down and a new one is built for the clicked profile (the same
   behaviour as Hy2droid);
-- if the core exits unexpectedly, the system proxy is restored, the app moves to
-  a connection error and a notification is shown; selecting a different profile
-  clears that error back to idle.
+- a background connection (login start, or the reconnect after a core exit)
+  treats a failed start as transient: it stays in Connecting, emits no
+  notification and retries after 2 s, 5 s, 10 s and then every 30 s until
+  connected or the user disconnects; a manual connect from the power button
+  reports the failure after one immediate second try;
+- if the core exits unexpectedly, the system proxy is restored and the app
+  reconnects in the background with the same growing delays; when no profile is
+  left to reconnect to, it moves to a connection error and shows a
+  notification instead; selecting a different profile clears that error back to
+  idle.
 
 **Local proxies.**
 
@@ -108,7 +118,8 @@ to `proxy-state.json`, points the HTTP (and HTTPS) proxy at `127.0.0.1:<http
 port>` and leaves everything else alone. The snapshot is restored on disconnect,
 on core exit, when the app quits, and on the next launch if the previous run was
 killed before it could restore (a crash, a power cut, a force quit). A failed
-apply rolls back immediately and shows a non-blocking hint with the address to
+apply rolls back immediately and is retried at 2 s, 5 s, 10 s and 30 s while
+still connected; after the last attempt a non-blocking hint shows the address to
 set manually. If a restore fails, `proxy-state.json` is kept and Settings shows
 a *Reset system proxy* row that retries restoring only the values captured before
 Hy2desk changed anything.
@@ -166,9 +177,14 @@ Hy2desk changed anything.
 - Opening a link imports nothing until you press **Import** in the dialog.
 - *Start on login* writes a per-user entry: Windows `HKCU\...\Run`, a macOS
   LaunchAgent (`us.leaf3stones.hy2desk.plist`), or an XDG autostart file on
-  Linux. It is only available from the packaged app.
-- Notifications appear only for a connection failure or a core crash, never for
-  a successful connection. Windows and macOS use the tray notification (a click
+  Linux. It is only available from the packaged app, and the entries are
+  rewritten on launch so format changes reach existing installs. Every entry
+  passes `--hidden`: the login launch starts in the tray with no window, while a
+  manual launch opens the window as usual.
+- Notifications appear only for a manual connection failure or a core exit with
+  no profile left to reconnect to, never for a successful connection or for a
+  transient background failure being retried. Windows and macOS use the tray
+  notification (a click
   opens the main window). Linux uses `notify-send` when libnotify is installed:
   newer builds run it with `--wait --action=default=…` so selecting the action
   opens the main window, while older builds fall back to a plain notification;
@@ -204,7 +220,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 | System proxy | HTTP proxy | `127.0.0.1:8080` | Actual port in use + copy button; read-only |
 | System proxy | SOCKS5 | `127.0.0.1:1080` | Actual port in use + copy button; read-only |
 | General | Connect automatically on launch | On | Connect to the last selected profile when the app opens; skipped when launched with a share link |
-| General | Start on login | Off | Per-user login item (packaged app only) |
+| General | Start on login | Off | Per-user login item that starts hidden in the tray (packaged app only) |
 | General | Close window to tray | On | Hide to tray instead of quitting (disabled when there is no tray) |
 | General | Core diagnostics and log export | — | Opens the Diagnostics screen |
 | General | About Hy2desk | — | Version, source and Releases links, plain-text storage note, third-party licences |

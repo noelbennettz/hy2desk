@@ -52,10 +52,41 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 private const val MAX_CORE_LOG_BYTES = 1_000_000L
+private const val SYSTEM_PROXY_APPLY_ATTEMPTS = 5
+private const val HEALTHY_CONNECTION_MS = 30_000L
+private val BACKGROUND_RETRY_DELAYS_MS = longArrayOf(2_000, 5_000, 10_000, 30_000)
 
 /** Start a normal launch connected to the remembered profile (not with a link). */
 internal fun shouldAutoConnectOnLaunch(initialLink: String?, settings: Settings, selectedId: String?): Boolean =
     initialLink == null && settings.autoConnectOnLaunch && selectedId != null
+
+/**
+ * A login launch stays in the tray with no window. Show the window instead when
+ * there is no tray to get the window back from, no profile to manage yet, or a
+ * link to import, so the app can never start invisible with nothing to do.
+ */
+internal fun shouldStartHidden(
+    hiddenFlag: Boolean,
+    trayAvailable: Boolean,
+    hasProfiles: Boolean,
+    hasInitialLink: Boolean,
+): Boolean = hiddenFlag && trayAvailable && hasProfiles && !hasInitialLink
+
+/** Delay before the [failures]-th background retry (1-based): 2s, 5s, 10s, then 30s. */
+internal fun backgroundRetryDelayMs(failures: Int): Long =
+    BACKGROUND_RETRY_DELAYS_MS[(failures - 1).coerceIn(0, BACKGROUND_RETRY_DELAYS_MS.lastIndex)]
+
+/** Outcome of one connection attempt; [AppViewModel.launchSession] decides whether to retry. */
+private sealed interface ConnectAttempt {
+    data object Connected : ConnectAttempt
+    data object Cancelled : ConnectAttempt
+
+    /** A transient failure: background sessions retry after a backoff delay. */
+    data class Retryable(val message: String, val gen: Int) : ConnectAttempt
+
+    /** A failure that retrying cannot fix, or a manual connect giving up. */
+    data class Failed(val message: String) : ConnectAttempt
+}
 
 data class Ports(val http: Int = 8080, val socks: Int = 1080)
 
@@ -143,6 +174,11 @@ class AppViewModel(
 
     private var tickerJob: Job? = null
     private var pendingJob: Job? = null
+    private var healthyJob: Job? = null
+    private var proxyRetryJob: Job? = null
+
+    @Volatile
+    private var autoReconnectFailures = 0
     private val sessionMutex = Mutex()
 
     @Volatile
@@ -171,7 +207,9 @@ class AppViewModel(
         CoreProcess.killOrphanCores()
         cleanStaleSessionFiles()
 
-        if (loadedSettings.autostart && Autostart.supported && !Autostart.isEnabled()) {
+        if (loadedSettings.autostart && Autostart.supported) {
+            // Rewrite on every launch so existing entries pick up format changes
+            // such as the `--hidden` flag that starts the app in the tray.
             Autostart.set(true)
         }
         DeepLink.register()
@@ -193,8 +231,9 @@ class AppViewModel(
         if (loadedSettings.autoTestLatency) scope.launch { autoTestPending() }
         // A cold start with a share link opens the import dialog instead of
         // silently bringing up the previous session.
-        if (shouldAutoConnectOnLaunch(initialLink, loadedSettings, _selectedId.value)) {
-            connect(_selectedId.value)
+        val autoId = _selectedId.value
+        if (shouldAutoConnectOnLaunch(initialLink, loadedSettings, autoId) && autoId != null) {
+            beginConnect(autoId, background = true)
         }
 
         // Logout or shutdown should still restore the proxy and stop the core.
@@ -280,19 +319,8 @@ class AppViewModel(
         }
         _selectedId.value = id
         persistSettings(_settings.value.copy(selectedProfileId = id))
-        val gen = ++sessionGen
-        _tunnelState.value = TunnelState.Connecting
-        _problem.value = null
-        _systemProxyNotice.value = null
-        _proxyApplied.value = false
-        scope.launch {
-            sessionMutex.withLock {
-                if (gen != sessionGen) return@withLock
-                teardownLocked(restoreProxy = true)
-                if (gen != sessionGen) return@withLock
-                doConnect(profile, gen)
-            }
-        }
+        val gen = beginSession()
+        launchSession(profile, gen, background = false, teardownFirst = true)
     }
 
     fun importLink(text: String): Boolean {
@@ -394,14 +422,18 @@ class AppViewModel(
     fun setAutoSystemProxy(enabled: Boolean) {
         persistSettings(_settings.value.copy(autoSystemProxy = enabled))
         if (!enabled) {
+            proxyRetryJob?.cancel()
+            proxyRetryJob = null
             scope.launch {
-                if (proxyManager.applied) proxyManager.restore()
+                sessionMutex.withLock {
+                    if (proxyManager.applied) proxyManager.restore()
+                }
                 _proxyApplied.value = false
                 _proxyResetNeeded.value = proxyManager.pendingReset
                 _systemProxyNotice.value = null
             }
         } else if (_tunnelState.value is TunnelState.Connected) {
-            scope.launch { applySystemProxyForCurrentSession() }
+            applySystemProxyForCurrentSession()
         }
     }
 
@@ -459,29 +491,84 @@ class AppViewModel(
         if (st is TunnelState.Connected || st is TunnelState.Connecting || st is TunnelState.Disconnecting) return
         val id = profileId ?: _selectedId.value ?: _profiles.value.firstOrNull()?.id
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return
+        beginConnect(profile.id, background = false)
+    }
+
+    private fun beginConnect(profileId: String, background: Boolean) {
+        val profile = _profiles.value.firstOrNull { it.id == profileId } ?: return
         _selectedId.value = profile.id
         persistSettings(_settings.value.copy(selectedProfileId = profile.id))
+        val gen = beginSession()
+        launchSession(profile, gen, background)
+    }
+
+    /** Start a new session generation and reset the state shared by every connect path. */
+    private fun beginSession(): Int {
         val gen = ++sessionGen
+        autoReconnectFailures = 0
         _tunnelState.value = TunnelState.Connecting
         _problem.value = null
         _systemProxyNotice.value = null
         _proxyApplied.value = false
+        return gen
+    }
+
+    /**
+     * Build the session for [profile], retrying transient failures. Background
+     * sessions (login autostart and recovery after a core crash) never surface a
+     * failed attempt or notify; they back off and keep trying until connected or
+     * until the user disconnects. A manual connect gets one immediate second try
+     * for a listener port race and then reports the failure as before.
+     */
+    private fun launchSession(
+        profile: Profile,
+        initialGen: Int,
+        background: Boolean,
+        teardownFirst: Boolean = false,
+    ) {
         scope.launch {
-            sessionMutex.withLock {
-                if (gen != sessionGen) return@withLock
-                doConnect(profile, gen)
+            var gen = initialGen
+            var failures = 0
+            var first = true
+            while (isActive) {
+                val outcome = sessionMutex.withLock {
+                    if (gen != sessionGen) return@withLock ConnectAttempt.Cancelled
+                    if (first && teardownFirst) teardownLocked(restoreProxy = true)
+                    first = false
+                    if (gen != sessionGen) return@withLock ConnectAttempt.Cancelled
+                    doConnect(profile, gen)
+                }
+                when (outcome) {
+                    ConnectAttempt.Connected, ConnectAttempt.Cancelled -> return@launch
+                    is ConnectAttempt.Failed -> {
+                        showConnectionFailure(outcome.message)
+                        return@launch
+                    }
+                    is ConnectAttempt.Retryable -> {
+                        gen = outcome.gen
+                        failures++
+                        if (!background && failures > 1) {
+                            showConnectionFailure(outcome.message)
+                            return@launch
+                        }
+                        val waitMs = if (!background && failures == 1) 0L else backgroundRetryDelayMs(failures)
+                        if (waitMs > 0) {
+                            AppPaths.log("connect attempt failed; retry #$failures in ${waitMs}ms: ${outcome.message}")
+                            delay(waitMs)
+                        }
+                        if (gen != sessionGen) return@launch
+                    }
+                }
             }
         }
     }
 
     /** Runs with [sessionMutex] held and only while [gen] is still current. */
-    private suspend fun doConnect(profile: Profile, initialGen: Int) {
+    private fun doConnect(profile: Profile, gen: Int): ConnectAttempt {
         val t = translator()
-        var gen = initialGen
-        if (gen != sessionGen) return
+        if (gen != sessionGen) return ConnectAttempt.Cancelled
         if (!AppPaths.coreResourceAvailable()) {
-            fail(t.t("error_core_missing"), gen)
-            return
+            return failAttempt(t.t("error_core_missing"), gen, retryable = false)
         }
         val logFile = AppPaths.logsDir.resolve(
             "core-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".log",
@@ -493,104 +580,111 @@ class AppViewModel(
             AppPaths.restrictFile(logFile)
         } catch (_: Exception) {
         }
-        var attempt = 0
-        while (true) {
-            attempt++
-            if (gen != sessionGen) return
-            val reserved = reserveLoopbackPorts() ?: run {
-                fail(t.t("error_proxy_ports"), gen)
-                return
-            }
-            val internalSocks = reserved.socksPort
-            val internalHttp = reserved.httpPort
-            val configFile = AppPaths.sessionDir.resolve("session.yaml")
-            try {
-                cleanStaleSessionFiles()
-                val yaml = HysteriaConfigBuilder.build(
-                    profile = profile,
-                    proxyAuth = null,
-                    socksPort = internalSocks,
-                    httpPort = internalHttp,
-                    lazy = true,
-                )
-                Files.writeString(configFile, yaml)
-                AppPaths.restrictFile(configFile)
-                sessionConfig = configFile
-            } catch (e: Exception) {
-                reserved.close()
-                AppPaths.log("could not write session config: ${e.message}")
-                fail(t.t("error_core_start"), gen)
-                return
-            }
-            if (gen != sessionGen) {
-                reserved.close()
-                deleteSessionConfig()
-                return
-            }
-            // Release the reserved ports only right before the core starts.
+        val reserved = reserveLoopbackPorts()
+            ?: return failAttempt(t.t("error_proxy_ports"), gen, retryable = true)
+        val internalSocks = reserved.socksPort
+        val internalHttp = reserved.httpPort
+        val configFile = AppPaths.sessionDir.resolve("session.yaml")
+        try {
+            cleanStaleSessionFiles()
+            val yaml = HysteriaConfigBuilder.build(
+                profile = profile,
+                proxyAuth = null,
+                socksPort = internalSocks,
+                httpPort = internalHttp,
+                lazy = true,
+            )
+            Files.writeString(configFile, yaml)
+            AppPaths.restrictFile(configFile)
+            sessionConfig = configFile
+        } catch (e: Exception) {
             reserved.close()
-            val attemptGen = gen
-            val started = core.start(
-                configFile = configFile,
-                onLine = { line -> onCoreLine(line, logFile, attemptGen) },
-                onExit = { onCoreExit(attemptGen) },
-            )
-            if (!started) {
-                fail(t.t("error_core_start"), attemptGen)
-                return
-            }
-
-            val listening = CoreProcess.awaitListening(
-                ports = listOf(internalHttp, internalSocks),
-                timeoutMs = 10_000,
-                alive = { attemptGen == sessionGen && core.isAlive },
-            )
-            if (attemptGen != sessionGen) {
-                core.stop()
-                deleteSessionConfig()
-                return
-            }
-            if (!listening) {
-                core.stop()
-                deleteSessionConfig()
-                if (attempt < 2) {
-                    AppPaths.log("core listeners unavailable on attempt $attempt, retrying with new ports")
-                    gen = ++sessionGen
-                    _coreLog.value = emptyList()
-                    continue
-                }
-                fail(t.t("error_core_listen"), attemptGen)
-                return
-            }
-
-            val relayOk = relay.start(
-                preferredHttp = 8080,
-                preferredSocks = 1080,
-                coreHttpPort = internalHttp,
-                coreSocksPort = internalSocks,
-            )
-            if (!relayOk) {
-                core.stop()
-                deleteSessionConfig()
-                fail(t.t("error_proxy_ports"), attemptGen)
-                return
-            }
-            if (attemptGen != sessionGen) {
-                // A disconnect raced the relay startup: clean up what was just started.
-                relay.stop()
-                core.stop()
-                deleteSessionConfig()
-                return
-            }
-            _ports.value = Ports(http = relay.httpPort, socks = relay.socksPort)
-            _stats.value = TrafficStats()
-            _activeProfileId.value = profile.id
-            _proxyApplied.value = false
-            _tunnelState.value = TunnelState.Connected
-            if (_settings.value.liveTraffic) startTicker()
-            if (_settings.value.autoSystemProxy) applySystemProxyForCurrentSession()
-            return
+            AppPaths.log("could not write session config: ${e.message}")
+            return failAttempt(t.t("error_core_start"), gen, retryable = false)
         }
+        if (gen != sessionGen) {
+            reserved.close()
+            deleteSessionConfig()
+            return ConnectAttempt.Cancelled
+        }
+        // Release the reserved ports only right before the core starts.
+        reserved.close()
+        val attemptGen = gen
+        val started = core.start(
+            configFile = configFile,
+            onLine = { line -> onCoreLine(line, logFile, attemptGen) },
+            onExit = { onCoreExit(attemptGen) },
+        )
+        if (!started) {
+            return failAttempt(t.t("error_core_start"), attemptGen, retryable = true)
+        }
+
+        val listening = CoreProcess.awaitListening(
+            ports = listOf(internalHttp, internalSocks),
+            timeoutMs = 10_000,
+            alive = { attemptGen == sessionGen && core.isAlive },
+        )
+        if (attemptGen != sessionGen) {
+            core.stop()
+            deleteSessionConfig()
+            return ConnectAttempt.Cancelled
+        }
+        if (!listening) {
+            core.stop()
+            deleteSessionConfig()
+            AppPaths.log("core listeners unavailable")
+            return failAttempt(t.t("error_core_listen"), attemptGen, retryable = true)
+        }
+
+        val relayOk = relay.start(
+            preferredHttp = 8080,
+            preferredSocks = 1080,
+            coreHttpPort = internalHttp,
+            coreSocksPort = internalSocks,
+        )
+        if (!relayOk) {
+            core.stop()
+            deleteSessionConfig()
+            return failAttempt(t.t("error_proxy_ports"), attemptGen, retryable = true)
+        }
+        if (attemptGen != sessionGen) {
+            // A disconnect raced the relay startup: clean up what was just started.
+            relay.stop()
+            core.stop()
+            deleteSessionConfig()
+            return ConnectAttempt.Cancelled
+        }
+        _ports.value = Ports(http = relay.httpPort, socks = relay.socksPort)
+        _stats.value = TrafficStats()
+        _activeProfileId.value = profile.id
+        _proxyApplied.value = false
+        _tunnelState.value = TunnelState.Connected
+        autoReconnectFailures = 0
+        healthyJob?.cancel()
+        healthyJob = scope.launch {
+            delay(HEALTHY_CONNECTION_MS)
+            if (attemptGen == sessionGen) autoReconnectFailures = 0
+        }
+        if (_settings.value.liveTraffic) startTicker()
+        if (_settings.value.autoSystemProxy) applySystemProxyForCurrentSession()
+        return ConnectAttempt.Connected
+    }
+
+    /** Runs with [sessionMutex] held: invalidate the failed attempt and tear it down. */
+    private fun failAttempt(message: String, gen: Int, retryable: Boolean): ConnectAttempt {
+        if (gen != sessionGen) return ConnectAttempt.Cancelled
+        sessionGen++
+        teardownLocked(restoreProxy = true)
+        return if (retryable) ConnectAttempt.Retryable(message, sessionGen) else ConnectAttempt.Failed(message)
+    }
+
+    private fun showConnectionFailure(message: String) {
+        if (_tunnelState.value !is TunnelState.Connecting) return
+        _tunnelState.value = TunnelState.Error(message)
+        val t = translator()
+        _notifications.tryEmit(
+            UiNotification(t.t("notification_core_exited_title"), message),
+        )
     }
 
     private fun onCoreLine(line: String, logFile: Path, gen: Int) {
@@ -624,40 +718,79 @@ class AppViewModel(
     }
 
     private suspend fun handleUnexpectedExit(gen: Int) {
+        var profile: Profile? = null
+        var nextGen = 0
         sessionMutex.withLock {
             if (gen != sessionGen) return@withLock
-            sessionGen++
+            val profileId = _activeProfileId.value ?: _selectedId.value
+            profile = _profiles.value.firstOrNull { it.id == profileId }
             AppPaths.log("core exited unexpectedly")
-            val t = translator()
+            sessionGen++
             teardownLocked(restoreProxy = true)
-            _tunnelState.value = TunnelState.Error(t.t("error_core_exited"))
-            _notifications.tryEmit(
-                UiNotification(t.t("notification_core_exited_title"), t.t("notification_core_exited_message")),
-            )
+            if (profile != null) {
+                nextGen = sessionGen
+                _tunnelState.value = TunnelState.Connecting
+                _problem.value = null
+                _systemProxyNotice.value = null
+                _proxyApplied.value = false
+            } else {
+                val t = translator()
+                _tunnelState.value = TunnelState.Error(t.t("error_core_exited"))
+                _notifications.tryEmit(
+                    UiNotification(t.t("notification_core_exited_title"), t.t("notification_core_exited_message")),
+                )
+            }
+        }
+        val target = profile ?: return
+        autoReconnectFailures++
+        val waitMs = backgroundRetryDelayMs(autoReconnectFailures)
+        AppPaths.log("reconnecting to ${target.id} in ${waitMs}ms after unexpected core exit")
+        scope.launch {
+            delay(waitMs)
+            if (nextGen != sessionGen) return@launch
+            launchSession(target, nextGen, background = true)
         }
     }
 
     private fun applySystemProxyForCurrentSession() {
         if (_tunnelState.value !is TunnelState.Connected) return
         if (!_settings.value.autoSystemProxy) return
-        val t = translator()
-        val address = "127.0.0.1:${_ports.value.http}"
         if (!SystemProxy.supported) {
+            val t = translator()
             _systemProxyNotice.value = t.t("proxy_auto_unavailable")
             _proxyApplied.value = false
             _proxyResetNeeded.value = proxyManager.pendingReset
             return
         }
-        val error = proxyManager.apply(_ports.value.http)
-        _proxyResetNeeded.value = proxyManager.pendingReset
-        if (error == null) {
-            _proxyApplied.value = true
-            _systemProxyNotice.value = null
-            AppPaths.log("system proxy applied on $address")
-        } else {
-            _proxyApplied.value = false
-            _systemProxyNotice.value = t.t("proxy_apply_failed", address)
-            AppPaths.log("system proxy apply failed: $error")
+        proxyRetryJob?.cancel()
+        proxyRetryJob = scope.launch {
+            var failures = 0
+            while (isActive) {
+                val error = sessionMutex.withLock {
+                    if (_tunnelState.value !is TunnelState.Connected) return@launch
+                    if (!_settings.value.autoSystemProxy) return@launch
+                    val result = proxyManager.apply(_ports.value.http)
+                    _proxyResetNeeded.value = proxyManager.pendingReset
+                    result
+                }
+                val address = "127.0.0.1:${_ports.value.http}"
+                if (error == null) {
+                    _proxyApplied.value = true
+                    _systemProxyNotice.value = null
+                    AppPaths.log("system proxy applied on $address")
+                    return@launch
+                }
+                _proxyApplied.value = false
+                failures++
+                if (failures >= SYSTEM_PROXY_APPLY_ATTEMPTS) {
+                    _systemProxyNotice.value = translator().t("proxy_apply_failed", address)
+                    AppPaths.log("system proxy apply failed after $failures attempts: $error")
+                    return@launch
+                }
+                val waitMs = backgroundRetryDelayMs(failures)
+                AppPaths.log("system proxy apply failed: $error; retry #$failures in ${waitMs}ms")
+                delay(waitMs)
+            }
         }
     }
 
@@ -673,18 +806,6 @@ class AppViewModel(
                 _tunnelState.value = TunnelState.Idle
             }
         }
-    }
-
-    /** Runs with [sessionMutex] held. */
-    private fun fail(message: String, gen: Int) {
-        if (gen != sessionGen) return
-        sessionGen++
-        teardownLocked(restoreProxy = true)
-        _tunnelState.value = TunnelState.Error(message)
-        val t = translator()
-        _notifications.tryEmit(
-            UiNotification(t.t("notification_core_exited_title"), message),
-        )
     }
 
     private fun startTicker() {
@@ -715,6 +836,10 @@ class AppViewModel(
     private fun teardownLocked(restoreProxy: Boolean) {
         tickerJob?.cancel()
         tickerJob = null
+        healthyJob?.cancel()
+        healthyJob = null
+        proxyRetryJob?.cancel()
+        proxyRetryJob = null
         if (restoreProxy) {
             try {
                 if (proxyManager.applied) proxyManager.restore()

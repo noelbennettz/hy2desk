@@ -87,6 +87,24 @@ class StoresTest {
     }
 
     @Test
+    fun `a hidden login launch needs a tray, a profile and no link to import`() {
+        assertTrue(shouldStartHidden(true, trayAvailable = true, hasProfiles = true, hasInitialLink = false))
+        assertFalse(shouldStartHidden(false, trayAvailable = true, hasProfiles = true, hasInitialLink = false))
+        assertFalse(shouldStartHidden(true, trayAvailable = false, hasProfiles = true, hasInitialLink = false))
+        assertFalse(shouldStartHidden(true, trayAvailable = true, hasProfiles = false, hasInitialLink = false))
+        assertFalse(shouldStartHidden(true, trayAvailable = true, hasProfiles = true, hasInitialLink = true))
+    }
+
+    @Test
+    fun `background retry backoff starts at two seconds and caps at thirty`() {
+        assertEquals(2_000L, backgroundRetryDelayMs(1))
+        assertEquals(5_000L, backgroundRetryDelayMs(2))
+        assertEquals(10_000L, backgroundRetryDelayMs(3))
+        assertEquals(30_000L, backgroundRetryDelayMs(4))
+        assertEquals(30_000L, backgroundRetryDelayMs(99))
+    }
+
+    @Test
     fun `wayland sessions are detected from the environment`() {
         assumeTrue(AppPaths.os == "linux")
         assertTrue(AppPaths.isWaylandSession { key -> if (key == "XDG_SESSION_TYPE") "wayland" else null })
