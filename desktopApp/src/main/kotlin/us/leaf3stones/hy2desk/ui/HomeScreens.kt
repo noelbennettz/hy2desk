@@ -376,6 +376,7 @@ private fun ProfileRow(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var inUseDialog by remember { mutableStateOf(false) }
+    var selectedDialog by remember { mutableStateOf(false) }
 
     Surface(
         onClick = onSelect,
@@ -457,7 +458,11 @@ private fun ProfileRow(
                         text = { Text(s["delete"], color = colors.error) },
                         onClick = {
                             menuOpen = false
-                            if (inUse) inUseDialog = true else confirmDelete = true
+                            when {
+                                inUse -> inUseDialog = true
+                                selected -> selectedDialog = true
+                                else -> confirmDelete = true
+                            }
                         },
                     )
                 }
@@ -485,6 +490,14 @@ private fun ProfileRow(
             title = { Text(s["delete_profile_in_use_title"]) },
             text = { Text(s.t("delete_profile_in_use_message", profile.name)) },
             confirmButton = { TextButton(onClick = { inUseDialog = false }) { Text(s["ok"]) } },
+        )
+    }
+    if (selectedDialog) {
+        AlertDialog(
+            onDismissRequest = { selectedDialog = false },
+            title = { Text(s["delete_profile_selected_title"]) },
+            text = { Text(s.t("delete_profile_selected_message", profile.name)) },
+            confirmButton = { TextButton(onClick = { selectedDialog = false }) { Text(s["ok"]) } },
         )
     }
 }

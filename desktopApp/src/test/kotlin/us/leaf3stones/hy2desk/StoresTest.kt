@@ -91,37 +91,45 @@ class StoresTest {
     }
 
     @Test
-    fun `a hidden login launch needs the setting, a tray, a profile and no link to import`() {
+    fun `start hidden needs the setting, a tray, a profile and no link to import`() {
         assertTrue(
             shouldStartHidden(
-                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+                startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
             ),
         )
         assertFalse(
             shouldStartHidden(
-                false, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+                startHiddenSetting = false, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
             ),
         )
         assertFalse(
             shouldStartHidden(
-                true, startHiddenSetting = false, trayAvailable = true, hasProfiles = true, hasInitialLink = false,
+                startHiddenSetting = true, trayAvailable = false, hasProfiles = true, hasInitialLink = false,
             ),
         )
         assertFalse(
             shouldStartHidden(
-                true, startHiddenSetting = true, trayAvailable = false, hasProfiles = true, hasInitialLink = false,
+                startHiddenSetting = true, trayAvailable = true, hasProfiles = false, hasInitialLink = false,
             ),
         )
         assertFalse(
             shouldStartHidden(
-                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = false, hasInitialLink = false,
+                startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = true,
             ),
         )
-        assertFalse(
-            shouldStartHidden(
-                true, startHiddenSetting = true, trayAvailable = true, hasProfiles = true, hasInitialLink = true,
-            ),
-        )
+    }
+
+    @Test
+    fun `selected and active profiles cannot be deleted`() {
+        fun block(id: String, selected: String?, active: String?, inUse: Boolean) =
+            profileDeleteBlock(id, selectedId = selected, activeProfileId = active, isActiveSession = inUse)
+
+        assertEquals(ProfileDeleteBlock.Active, block("a", "a", "a", true))
+        assertEquals(ProfileDeleteBlock.Active, block("a", "b", "a", true))
+        assertEquals(ProfileDeleteBlock.Selected, block("a", "a", null, false))
+        assertEquals(ProfileDeleteBlock.Selected, block("a", "a", "b", true))
+        assertEquals(ProfileDeleteBlock.None, block("b", "a", "a", true))
+        assertEquals(ProfileDeleteBlock.None, block("a", "b", null, false))
     }
 
     @Test

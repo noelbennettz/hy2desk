@@ -39,7 +39,7 @@ data class Settings(
     /** Direct-list ID for PAC routing: local | china | iran | russia. */
     val pacList: String = "local",
     val autostart: Boolean = false,
-    /** A login item launch stays in the tray instead of showing the window. */
+    /** Launches (manual or login item) stay in the tray instead of showing the window. */
     val startHiddenOnLogin: Boolean = true,
     val closeToTray: Boolean = true,
     /** Connect to the last selected profile when the app starts (normal launch only). */

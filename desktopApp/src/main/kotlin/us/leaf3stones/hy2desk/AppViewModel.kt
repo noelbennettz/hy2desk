@@ -63,17 +63,31 @@ internal fun shouldAutoConnectOnLaunch(initialLink: String?, settings: Settings,
     initialLink == null && settings.autoConnectOnLaunch && selectedId != null
 
 /**
- * A login launch stays in the tray with no window. Show the window instead when
- * there is no tray to get the window back from, no profile to manage yet, or a
- * link to import, so the app can never start invisible with nothing to do.
+ * When Start minimized to tray is on, any launch stays in the tray with no
+ * window. Show the window instead when there is no tray to get the window back
+ * from, no profile to manage yet, or a link to import, so the app can never
+ * start invisible with nothing to do.
  */
 internal fun shouldStartHidden(
-    hiddenFlag: Boolean,
     startHiddenSetting: Boolean,
     trayAvailable: Boolean,
     hasProfiles: Boolean,
     hasInitialLink: Boolean,
-): Boolean = hiddenFlag && startHiddenSetting && trayAvailable && hasProfiles && !hasInitialLink
+): Boolean = startHiddenSetting && trayAvailable && hasProfiles && !hasInitialLink
+
+enum class ProfileDeleteBlock { None, Active, Selected }
+
+/** Why [profileId] may not be deleted right now (selected or carrying the session). */
+internal fun profileDeleteBlock(
+    profileId: String,
+    selectedId: String?,
+    activeProfileId: String?,
+    isActiveSession: Boolean,
+): ProfileDeleteBlock = when {
+    isActiveSession && activeProfileId == profileId -> ProfileDeleteBlock.Active
+    selectedId == profileId -> ProfileDeleteBlock.Selected
+    else -> ProfileDeleteBlock.None
+}
 
 /** Delay before the [failures]-th background retry (1-based): 2s, 5s, 10s, then 30s. */
 internal fun backgroundRetryDelayMs(failures: Int): Long =
@@ -213,7 +227,7 @@ class AppViewModel(
 
         if (loadedSettings.autostart && Autostart.supported) {
             // Rewrite on every launch so existing entries pick up format changes
-            // such as the `--hidden` flag that starts the app in the tray.
+            // in the per-platform login item.
             Autostart.set(true)
         }
         DeepLink.register()
@@ -359,9 +373,16 @@ class AppViewModel(
 
     fun deleteProfile(id: String) {
         val profile = _profiles.value.firstOrNull { it.id == id } ?: return
-        if (isProfileInUse(id)) {
-            toast(translator().t("delete_profile_in_use_message", profile.name))
-            return
+        when (profileDeleteBlock(id, _selectedId.value, _activeProfileId.value, isProfileInUse(id))) {
+            ProfileDeleteBlock.Active -> {
+                toast(translator().t("delete_profile_in_use_message", profile.name))
+                return
+            }
+            ProfileDeleteBlock.Selected -> {
+                toast(translator().t("delete_profile_selected_message", profile.name))
+                return
+            }
+            ProfileDeleteBlock.None -> Unit
         }
         val list = _profiles.value.filterNot { it.id == id }
         persistProfiles(list)

@@ -30,8 +30,9 @@ with at its tag.
 name, host, port, password, SNI, obfuscation password, certificate policy,
 Brutal bandwidth hints and QUIC fast open. Multiple profiles are supported;
 re-importing the same node updates the existing entry instead of adding a
-duplicate (the same `ProfileMerge` rules as Hy2droid). The profile in use cannot
-be deleted until you disconnect.
+duplicate (the same `ProfileMerge` rules as Hy2droid). The profile selected for
+connection and the profile carrying the live connection cannot be deleted; select
+another profile (and disconnect if needed) first.
 
 **Adding a profile.** Four ways, all leading to the same dialog:
 
@@ -72,11 +73,10 @@ listeners, marks the app Connected and points the system HTTP proxy at the
 counting relay. On a normal launch, with *Connect automatically on launch*
 enabled (on by default), Hy2desk starts that same sequence for the last selected
 profile immediately; opening a `hysteria2://` / `hy2://` link skips auto-connect
-and opens the Add a server dialog instead. A login item launch passes `--hidden`
-and, with *Start hidden in tray on login* on (the default), stays in the tray
-without opening the window; when that setting is off, the tray is unavailable,
-there are no profiles yet, or a link launched the app, the window is shown
-instead. The QUIC handshake itself happens on the first request, so
+and opens the Add a server dialog instead. With *Start minimized to tray* on (the
+default), any launch stays in the tray without opening the window; when that
+setting is off, the tray is unavailable, there are no profiles yet, or a link
+launched the app, the window is shown instead. The QUIC handshake itself happens on the first request, so
 "Connected" means "the core is ready". Core output is watched while connected:
 
 - `connected to server` clears any earlier hint;
@@ -201,10 +201,9 @@ Apps that ignore the system proxy still bypass both modes.
 - *Start on login* writes a per-user entry: Windows `HKCU\...\Run`, a macOS
   LaunchAgent (`us.leaf3stones.hy2desk.plist`), or an XDG autostart file on
   Linux. It is only available from the packaged app, and the entries are
-  rewritten on launch so format changes reach existing installs. Every entry
-  passes `--hidden`: with *Start hidden in tray on login* on (default) the login
-  launch starts in the tray with no window, while a manual launch opens the
-  window as usual; turning the setting off shows the window at login too.
+  rewritten on launch so format changes reach existing installs. Entries pass no
+  extra arguments; whether a launch opens hidden in the tray is controlled by
+  *Start minimized to tray* for manual and login launches alike.
 - Notifications appear only for a manual connection failure or a core exit with
   no profile left to reconnect to, never for a successful connection or for a
   transient background failure being retried. Windows and macOS use the tray
@@ -247,7 +246,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 | System proxy | SOCKS5 | `127.0.0.1:1080` | Actual port in use + copy button; read-only |
 | General | Connect automatically on launch | On | Connect to the last selected profile when the app opens; skipped when launched with a share link |
 | General | Start on login | Off | Per-user login item (packaged app only) |
-| General | Start hidden in tray on login | On | Login launches stay in the tray with no window (disabled without a tray or login-item support) |
+| General | Start minimized to tray | On | Launches stay in the tray with no window (disabled without a tray; falls back to showing the window without profiles or with a link) |
 | General | Close window to tray | On | Hide to tray instead of quitting (disabled when there is no tray) |
 | General | Core diagnostics and log export | — | Opens the Diagnostics screen |
 | General | About Hy2desk | — | Version, source and Releases links, plain-text storage note, third-party licences |

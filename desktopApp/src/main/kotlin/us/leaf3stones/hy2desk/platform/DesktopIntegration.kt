@@ -12,18 +12,12 @@ object Autostart {
     private const val WIN_RUN_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
     private const val WIN_VALUE = "hy2desk"
 
-    /**
-     * Passed to a login launch; the Start hidden in tray on login setting and
-     * the tray/profile/link fallbacks decide whether the window is hidden.
-     */
-    const val HIDDEN_FLAG = "--hidden"
-
     /** jpackage sets this to the native launcher; absent when run from Gradle. */
     private val appPath: String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
     val supported: Boolean get() = appPath != null
 
-    internal fun windowsCommand(exe: String): String = "\"$exe\" $HIDDEN_FLAG"
+    internal fun windowsCommand(exe: String): String = "\"$exe\""
 
     internal fun linuxEntry(exe: String): String =
         """
@@ -31,7 +25,7 @@ object Autostart {
         Type=Application
         Name=Hy2desk
         Comment=A simple Hysteria 2 client
-        Exec="${exe.replace("\"", "\\\"")}" $HIDDEN_FLAG
+        Exec="${exe.replace("\"", "\\\"")}"
         Terminal=false
         X-GNOME-Autostart-enabled=true
         """.trimIndent() + "\n"
@@ -45,7 +39,7 @@ object Autostart {
         <dict>
             <key>Label</key><string>us.leaf3stones.hy2desk</string>
             <key>ProgramArguments</key>
-            <array><string>${xmlEscape(exe)}</string><string>$HIDDEN_FLAG</string></array>
+            <array><string>${xmlEscape(exe)}</string></array>
             <key>RunAtLoad</key><true/>
         </dict>
         </plist>

@@ -374,8 +374,8 @@ fun SettingsScreen(
                 RowDivider()
                 SwitchRow(
                     s["start_hidden_on_login"], s["start_hidden_on_login_summary"],
-                    settings.startHiddenOnLogin, vm::setStartHiddenOnLogin,
-                    enabled = Autostart.supported && vm.traySupported,
+                    settings.startHiddenOnLogin && vm.traySupported, vm::setStartHiddenOnLogin,
+                    enabled = vm.traySupported,
                 )
                 RowDivider()
                 SwitchRow(
