@@ -89,8 +89,9 @@ THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR I
 Kotlin, Jetpack Compose Multiplatform and the Compose compiler are licensed
 under the Apache License 2.0. kotlinx.coroutines and kotlinx.serialization are
 licensed under the Apache License 2.0. JNA is dual-licensed under the Apache
-License 2.0 or LGPL-2.1. They are consumed as published artefacts and are not
-modified.
+License 2.0 or LGPL-2.1. ZXing core (com.google.zxing:core, Copyright 2008 ZXing
+authors) is licensed under the Apache License 2.0. They are consumed as published
+artefacts and are not modified.
 
 JUnit 4 is licensed under the Eclipse Public License 1.0. It is a test-only
 dependency and is not part of the distributed application.

@@ -48,6 +48,13 @@ Links that ask for something the app cannot honour — another obfuscation type,
 dropped. QR scanning is not in V1: desktop camera capture brings extra
 cross-platform problems and is left out until there is a good solution.
 
+**Sharing a profile.** Each profile's ⋮ menu has *Share*: it opens a dialog like
+Hy2droid's share dialog with the profile's canonical `hysteria2://` link rendered
+as a scannable QR code (240 dp, ZXing core, error correction M), the link text
+selectable below it, and *Copy* / *Close* buttons. *Copy* puts the link on the
+clipboard and closes the dialog with the *Link copied* notice. The QR code and
+link carry the profile password, so treat the dialog as a secret.
+
 **Compact mode by default.** The home screen shows the connection state, the
 active profile name, the profile list and the power / add buttons. Server
 address, live traffic and latency numbers are hidden until you turn on the
@@ -272,9 +279,10 @@ plain text in the user config folder.
 | QUIC fast open | — | On by default; accepts each connection without waiting for the server to confirm the destination |
 
 Links using `pinSHA256` or `ech` are rejected with "Not a valid hysteria2
-link" instead of being partially imported. Sharing a profile copies the
+link" instead of being partially imported. Sharing a profile shows the
 canonical `hysteria2://` link built by the same codec (auth and name
-percent-encoded, `+` kept literal).
+percent-encoded, `+` kept literal) as a QR code and selectable text; *Copy* copies
+it to the clipboard.
 
 `profiles.json` stores these fields in plain JSON in the user config directory;
 passwords are not encrypted (see [Security notes](#security-notes)).
@@ -341,7 +349,8 @@ tests. JSON writes are atomic (temporary file then rename).
 | `shared/` | Pure Kotlin data layer ported from Hy2droid: `Profile`, `HysteriaUri`, `HysteriaConfigBuilder`, `ProxyCredentials`, `CoreDiagnosis`, `Redact`, `ProfileMerge`, `ProfileOrdering`, plus their JVM unit tests |
 | `desktopApp/` | Compose Multiplatform desktop app: UI, core process, counting relay, latency probe, system proxy, desktop integration, storage, i18n (7 locales), icons, licence text |
 | `desktopApp/src/main/kotlin/.../platform/` | `SystemProxy` (Windows / macOS / Linux), `Autostart`, `DeepLink`, `SingleInstance`, `TrayMenu`, `TraySupport`, `Notifier` |
-| `desktopApp/src/test/` | End-to-end proxy test, opt-in system-proxy test, store/font/menu/port tests, test-only certificate |
+| `desktopApp/src/main/kotlin/.../ui/` | Compose screens, theme, icons, `QrCode` (ZXing matrix), `ShareDialog` (QR + link + copy) |
+| `desktopApp/src/test/` | End-to-end proxy test, opt-in system-proxy test, store/font/menu/port/QR tests, test-only certificate |
 | `core/core.properties` | Pinned Hysteria 2 release and SHA-256 for Linux, Windows, macOS arm64 and x64 |
 | `scripts/` | `core.sh`, `gen-icons.py`, `gen-pac-domains.py`, `patch-deb-desktop.sh`, `check-style.sh`, `check-docs.sh`, `check-dco.sh`, `prune-runs.sh` |
 | `.github/workflows/` | `build.yml`, `dco.yml`, `release.yml`, `update-core.yml` |
@@ -716,8 +725,9 @@ https://github.com/apernet/hysteria). The shared data layer was ported from
 Hy2droid (AGPL-3.0); parts of Hy2droid derive from the MIT-licensed work of
 lry127. The PAC split-routing domain lists are derived from
 https://github.com/v2fly/domain-list-community (`data/cn`, `data/category-ir`,
-`data/category-ru`), Copyright (c) 2018-2019 V2Ray, MIT-licensed. Kotlin,
-Compose Multiplatform, kotlinx.coroutines
+`data/category-ru`), Copyright (c) 2018-2019 V2Ray, MIT-licensed. Share QR codes
+are generated with ZXing core (Apache-2.0, Copyright 2008 ZXing authors).
+Kotlin, Compose Multiplatform, kotlinx.coroutines
 and kotlinx.serialization are Apache-2.0; JNA is Apache-2.0 or LGPL-2.1; JUnit 4
 is test-only under EPL-1.0.
 The full notices and licence texts are in `NOTICE` and

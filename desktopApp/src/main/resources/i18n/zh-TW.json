@@ -152,7 +152,7 @@
  "about_license": "授權：AGPL-3.0",
  "about_third_party": "第三方授權",
  "licenses_title": "授權",
- "licenses_text": "Hy2desk 是自由軟體，依 GNU Affero General Public License v3.0 授權。\n\n內含官方 Hysteria 2 核心（MIT License，Copyright (c) 2022 apernet）。\n\n以 Kotlin、Jetpack Compose Multiplatform、kotlinx.coroutines 與 kotlinx.serialization（Apache License 2.0）及 JNA（Apache License 2.0 或 LGPL-2.1）建置。 另含由 v2fly/domain-list-community 衍生的 PAC 分流網域清單（MIT License，Copyright (c) 2018-2019 V2Ray）。",
+ "licenses_text": "Hy2desk 是自由軟體，依 GNU Affero General Public License v3.0 授權。\n\n內含官方 Hysteria 2 核心（MIT License，Copyright (c) 2022 apernet）。\n\n以 Kotlin、Jetpack Compose Multiplatform、kotlinx.coroutines 與 kotlinx.serialization（Apache License 2.0）及 JNA（Apache License 2.0 或 LGPL-2.1）建置。 另含由 v2fly/domain-list-community 衍生的 PAC 分流網域清單（MIT License，Copyright (c) 2018-2019 V2Ray）。 分享 QR 碼以 ZXing core 產生（Apache License 2.0，Copyright 2008 ZXing authors）。",
  "notification_core_exited_title": "Hy2desk",
  "notification_core_exited_message": "Hysteria 核心意外結束。"
 }

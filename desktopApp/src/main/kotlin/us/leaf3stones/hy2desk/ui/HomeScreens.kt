@@ -106,6 +106,7 @@ fun HomeScreen(
     val activeLatencyKnown = activeProfile != null && latency.containsKey(activeProfile.id)
     val showProxyState = settings.showAddress || settings.liveTraffic || activeLatencyKnown
     val colors = MaterialTheme.colorScheme
+    var shareProfile by remember { mutableStateOf<Profile?>(null) }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
@@ -260,7 +261,7 @@ fun HomeScreen(
                         onSelect = { vm.chooseProfile(profile.id) },
                         onTestLatency = { vm.testLatency(profile.id) },
                         onEdit = { onEditProfile(profile.id) },
-                        onShare = { vm.shareProfile(profile) },
+                        onShare = { shareProfile = profile },
                         onDelete = { vm.deleteProfile(profile.id) },
                     )
                 }
@@ -304,6 +305,14 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    shareProfile?.let { profile ->
+        ShareProfileDialog(
+            profile = profile,
+            onCopyLink = { vm.shareProfile(profile) },
+            onDismiss = { shareProfile = null },
+        )
     }
 }
 
