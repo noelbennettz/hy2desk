@@ -1,14 +1,13 @@
 # Contributing to Hy2desk
 
-Thanks for looking. This file covers the development environment, the sign-off
-rule every commit has to follow, and what a change is expected to include. The
-short version: build it locally, run the same checks CI runs, sign off your
-commits, and keep the app quiet, small and free of telemetry, analytics, crash
-reporting and ads.
+This file covers the development environment, the sign-off rule every commit has
+to follow, and what a change is expected to include. Build locally, run the same
+checks CI runs, sign off commits, and keep the app free of telemetry, analytics,
+crash reporting and ads.
 
 ## Development environment
 
-- JDK 17 — Gradle refuses to start without it.
+- JDK 17: Gradle refuses to start without it.
 - No Android SDK, no NDK. The official Hysteria 2 core binaries are fetched from
   the upstream release and pinned by SHA-256 in `core/core.properties`.
 - Python 3 only for `scripts/gen-icons.py`, `scripts/gen-pac-domains.py`,
@@ -29,7 +28,7 @@ reuses binaries whose SHA-256 matches `core/core.properties`.
 
 ## Before you open a pull request
 
-Run the same gates CI runs:
+Run the same checks as CI:
 
 ```bash
 scripts/check-style.sh           # whitespace, import order, line width
@@ -72,10 +71,9 @@ against that repository, not this one.
 Every commit in a pull request must carry a `Signed-off-by:` line, which is how
 the [Developer Certificate of Origin 1.1](https://developercertificate.org/)
 is asserted: you wrote the change, or you have the right to submit it under the
-project's licence (AGPL-3.0). The full text is short and worth reading;
-<https://github.com/apps/dco> documents the same rule, but no GitHub App is
-involved here — `.github/workflows/dco.yml` runs `scripts/check-dco.sh` on every
-pull request.
+project's licence (AGPL-3.0). <https://github.com/apps/dco> documents the same
+rule; no GitHub App is involved here: `.github/workflows/dco.yml` runs
+`scripts/check-dco.sh` on every pull request.
 
 Add the line with `git commit -s`, which appends it using your git identity:
 
@@ -99,10 +97,10 @@ run names the commit that is missing it.
 ## What this project will not accept
 
 - TUN / VPN mode, virtual network adapters, or anything that needs administrator
-  or root rights. V1 is deliberately HTTP and SOCKS5 proxy only.
+  or root rights. V1 provides HTTP and SOCKS5 proxies only.
 - Other protocols (Hysteria 1, TUIC, VLESS, Trojan, Shadowsocks, …),
   subscriptions, a user-edited routing rule engine or config-file editor.
-  Hy2desk stays a one-protocol, one-link, one-button client; its only split
+  Hy2desk supports one protocol and one share link per profile; its only split
   routing is the optional built-in PAC direct list (Local only, Mainland China,
   Iran, Russia).
 - Telemetry, analytics, crash-reporting SDKs, ad SDKs, "phone home" update
@@ -118,5 +116,5 @@ run names the commit that is missing it.
 
 ## Reporting a vulnerability
 
-Not here: see [SECURITY.md](SECURITY.md). Do not put technical detail about a
-vulnerability in an issue or a pull request.
+Report vulnerabilities through [SECURITY.md](SECURITY.md). Do not put technical
+detail about a vulnerability in an issue or a pull request.

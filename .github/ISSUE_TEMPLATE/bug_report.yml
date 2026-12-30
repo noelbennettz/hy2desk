@@ -8,11 +8,12 @@ body:
       value: |
         Read [Troubleshooting and diagnostics](https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#troubleshooting-and-diagnostics)
         and the [FAQ](https://github.com/noelbennettz/hy2desk/blob/main/DOCS.md#faq)
-        first — "connected but nothing loads" usually ends there.
+        first. They cover the common case where the app reports Connected but
+        pages do not load.
 
-        hy2desk is alpha software. Never put a password, a share link or a server
+        Hy2desk is alpha software. Never put a password, a share link or a server
         address in this issue, and never paste a core log line that carries a URI.
-        A vulnerability belongs in
+        Report vulnerabilities through
         [private reporting](https://github.com/noelbennettz/hy2desk/security/advisories/new),
         not here.
   - type: checkboxes
@@ -22,8 +23,8 @@ body:
       options:
         - label: The newest alpha/release (or `main`) still has this problem.
           required: true
-        - label: This is not a bug in the Hysteria core or in my own server —
-            those belong to [apernet/hysteria](https://github.com/apernet/hysteria).
+        - label: This is not a bug in the Hysteria core or in my own server;
+            those belong in [apernet/hysteria](https://github.com/apernet/hysteria).
           required: true
         - label: This issue and the zip I attach contain no share link, password,
             server address or obfuscation password.
@@ -104,7 +105,7 @@ body:
       description: |
         Attach or paste the export from Settings → Core diagnostics and log export
         (exported zip under the config directory's exports/ folder), after
-        checking it for server addresses you would rather not share.
+        removing server addresses you do not want to share.
         The result of `hy2desk --self-test` is also useful.
   - type: textarea
     id: extra

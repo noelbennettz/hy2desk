@@ -1,17 +1,17 @@
 name: Feature request
-description: Suggest an improvement that fits hy2desk's small, quiet scope
+description: Suggest an improvement within Hy2desk's scope
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        hy2desk is deliberately small: Hysteria 2 only, one share link per
-        profile, HTTP and SOCKS5 proxy only, no account and no telemetry. Before
-        asking, read [What this project will not accept](https://github.com/noelbennettz/hy2desk/blob/main/CONTRIBUTING.md#what-this-project-will-not-accept)
-        — TUN, other protocols, subscriptions, rule routing and split tunnelling
-        are out of scope by design. A feature that adds a decision to the home
-        screen needs a strong reason.
+        Hy2desk supports Hysteria 2 only, one share link per profile, HTTP and
+        SOCKS5 proxy only, with no account and no telemetry. Read
+        [What this project will not accept](https://github.com/noelbennettz/hy2desk/blob/main/CONTRIBUTING.md#what-this-project-will-not-accept)
+        first: TUN, other protocols, subscriptions, rule routing and split
+        tunnelling are out of scope by design. A feature that adds a control to
+        the home screen needs a clear reason.
   - type: textarea
     id: problem
     attributes:
@@ -23,7 +23,7 @@ body:
     id: proposal
     attributes:
       label: What would you like to happen?
-      description: How should it work for someone who does not want to learn how proxies work?
+      description: How should it work for a user without proxy knowledge?
     validations:
       required: true
   - type: dropdown
@@ -53,4 +53,4 @@ body:
     id: extra
     attributes:
       label: Anything else
-      description: Mockups, alternatives you considered, or how Hy2droid does it if it applies.
+      description: Mockups, alternatives you considered, or how another client handles it.

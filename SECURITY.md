@@ -2,10 +2,9 @@
 
 Hy2desk is a Hysteria 2 client: it sends the traffic of proxy-aware applications
 through a server the user supplies, and it holds the passwords that open that
-server. A bug in it can expose either. This file says what is in scope, how to
-report it, and what to expect. [DOCS.md](DOCS.md#security-notes) describes how
-the app stores secrets and what it deliberately does not protect against; the
-two files are meant to be read together and must not contradict each other.
+server. A bug in it can expose either. This file covers what is in scope, how to
+report a vulnerability, and what to expect. [DOCS.md](DOCS.md#security-notes)
+describes how the app stores secrets and what it does not protect against.
 
 ## Supported versions
 
@@ -13,7 +12,7 @@ two files are meant to be read together and must not contradict each other.
 | --- | --- |
 | The newest alpha or release on the [Releases](https://github.com/noelbennettz/hy2desk/releases) page | Yes |
 | `main` (the tip of the default branch) | Yes |
-| Any older build | No — update first, then report if it still applies |
+| Any older build | No; update first and report only if it still applies |
 
 There are no long-term support branches and no backports: a fix ships in the next
 build from `main`.
@@ -26,14 +25,14 @@ only the maintainers can see, which is the place for technical detail, proof of
 concept and affected versions.
 
 If that button is unavailable, open a normal issue titled exactly
-`Security contact request` with **no technical detail in it at all** — no stack
-trace, no sample link, no server address, no log excerpt. Say only that you have
-a report and would like a private channel; the maintainer will open one in the
+`Security contact request` and include **no technical detail**: no stack trace,
+no sample link, no server address, no log excerpt. Say only that you have a
+report and would like a private channel; the maintainer will open one in the
 advisory and you can send the details there.
 
-There is no security email address. Please do not send reports to any address
-you may find elsewhere in the project's history, and do not put a report in a
-public issue, a discussion or a pull request.
+There is no security email address. Do not send reports to any address you find
+elsewhere in the project's history, and do not put a report in a public issue, a
+discussion or a pull request.
 
 No response time is promised. This is a volunteer project; reports are read when
 someone is available, and fixes ship when they are ready.
@@ -69,9 +68,9 @@ someone is available, and fixes ship when they are ready.
   protocol-level findings belong there, through its own security process
   (<https://github.com/apernet/hysteria/security>). Report it upstream; this
   project only picks up the fixed version.
-- **Other local processes reaching the loopback proxy.** Hy2desk deliberately
-  runs its local HTTP and SOCKS5 listeners without a password so the system
-  proxy works without a 407 prompt (see [DOCS > Security notes](DOCS.md#security-notes)).
+- **Other local processes reaching the loopback proxy.** Hy2desk runs its local
+  HTTP and SOCKS5 listeners without a password so the system proxy works
+  without a 407 prompt (see [DOCS > Security notes](DOCS.md#security-notes)).
   Any process or user that can connect to `127.0.0.1` while Hy2desk is connected
   can use the tunnel. That is a documented trade-off, not a vulnerability.
 - **Configurations the user chose on purpose.** A profile with *Allow insecure
@@ -87,8 +86,8 @@ someone is available, and fixes ship when they are ready.
   the README and DOCS, are expected for builds that are not yet signed.
 - **Anything that needs an already-compromised machine.** A local attacker who
   can read the user's files can read `profiles.json` (passwords are stored in
-  plain text in the user's config directory by design, like Hy2droid); a
-  malicious process with the user's rights can do anything the user can. See
+  plain text in the user's config directory by design); a malicious process with
+  the user's rights can do anything the user can. See
   [DOCS > Security notes](DOCS.md#security-notes).
 - Reports produced only by a scanner, with no explanation of what an attacker
   could do and how.

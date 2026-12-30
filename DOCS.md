@@ -1,10 +1,10 @@
 # Hy2desk documentation
 
-Hy2desk is a Hysteria 2 desktop client for Windows, macOS and Linux. It is
-deliberately small: one protocol, one share link per profile, one power button,
-and local HTTP and SOCKS5 proxies instead of a TUN device. This file covers
-everything the README leaves out. A release keeps the documentation it shipped
-with at its tag.
+Hy2desk is a Hysteria 2 desktop client for Windows, macOS and Linux. It supports
+one protocol, one share link per profile, one connect button, and local HTTP and
+SOCKS5 proxies instead of a TUN device. This file documents features, settings,
+internals, build steps and troubleshooting; the README covers installation and
+quick start. A release keeps the documentation it shipped with at its tag.
 
 ## Contents
 
@@ -30,7 +30,7 @@ with at its tag.
 name, host, port, password, SNI, obfuscation password, certificate policy,
 Brutal bandwidth hints and QUIC fast open. Multiple profiles are supported;
 re-importing the same node updates the existing entry instead of adding a
-duplicate (the same `ProfileMerge` rules as Hy2droid). The profile carrying an
+duplicate (the `ProfileMerge` rules). The profile carrying an
 active session (connecting, connected or disconnecting) cannot be deleted;
 disconnect first, then delete it. While disconnected any profile, including the
 selected one, can be deleted after confirmation and the selection moves on.
@@ -45,13 +45,13 @@ selected one, can be deleted after confirmation and the selection moves on.
   registered URL schemes);
 - enter the fields manually in the editor.
 
-Links that ask for something the app cannot honour — another obfuscation type,
-`pinSHA256`, ECH — are rejected rather than imported with that part silently
-dropped. QR scanning is not in V1: desktop camera capture brings extra
-cross-platform problems and is left out until there is a good solution.
+Links that ask for a feature the app does not support are rejected rather than
+imported with that part silently dropped; see [Profile fields](#profile-fields).
+QR scanning is not included in V1; desktop camera capture adds cross-platform
+problems.
 
-**Sharing a profile.** Each profile's ⋮ menu has *Share*: it opens a dialog like
-Hy2droid's share dialog with the profile's canonical `hysteria2://` link rendered
+**Sharing a profile.** Each profile's ⋮ menu has *Share*: it opens a dialog with
+the profile's canonical `hysteria2://` link rendered
 as a scannable QR code (240 dp, ZXing core, error correction M), the link text
 selectable below it, and *Copy* / *Close* buttons. *Copy* puts the link on the
 clipboard and closes the dialog with the *Link copied* notice. The QR code and
@@ -64,30 +64,29 @@ matching switch under Settings → Display or run a latency test. When *Show
 server address* is on, the address appears both on the connected status card and
 under the profile name in the profile list; live traffic adds its speed row to
 the status card, and a measured latency adds a latency metric. With all of them
-off, the connected card shows only the state and active profile name. Nothing
-else moves or pops up on its own. The power button is dim while idle and lights
-up in the accent colour while connecting or connected, matching Hy2droid.
+off, the connected card shows only the state and active profile name. No other
+element appears or moves automatically. The power button is dim while idle and
+lights up in the accent colour while connecting or connected.
 
 **Connection.** Pressing the power button starts the bundled Hysteria core with
-a generated YAML (`lazy: true`, same layout as Hy2droid), waits for its local
-listeners, marks the app Connected and points the system HTTP proxy at the
-counting relay. On a normal launch, with *Connect automatically on launch*
+a generated YAML (`lazy: true`), waits for its local listeners, marks the app
+Connected and points the system HTTP proxy at the counting relay. On a normal launch, with *Connect automatically on launch*
 enabled (on by default), Hy2desk starts that same sequence for the last selected
 profile immediately; opening a `hysteria2://` / `hy2://` link skips auto-connect
 and opens the Add a server dialog instead. With *Start minimized to tray* on (the
 default), any launch stays in the tray without opening the window; when that
 setting is off, the tray is unavailable, there are no profiles yet, or a link
-launched the app, the window is shown instead. The QUIC handshake itself happens on the first request, so
-"Connected" means "the core is ready". Core output is watched while connected:
+launched the app, the window is shown instead. The QUIC handshake happens on
+the first request, so "Connected" means the core is ready. Core output is watched
+while connected:
 
 - `connected to server` clears any earlier hint;
 - recognised error lines (bad password, TLS failure, name resolution, timeout,
   wrong port, obfuscation mismatch) become a plain-language hint under the
-  status card without dropping the connection — the core retries on the next
-  request, just as a lazy Hysteria client normally does;
+  status card without dropping the connection; the core retries on the next
+  request;
 - clicking another profile while connected switches to it: the current session
-  is torn down and a new one is built for the clicked profile (the same
-  behaviour as Hy2droid);
+  is torn down and a new one is built for the clicked profile;
 - a background connection (login start, or the reconnect after a core exit)
   treats a failed start as transient: it stays in Connecting, emits no
   notification and retries after 2 s, 5 s, 10 s and then every 30 s until
@@ -110,10 +109,9 @@ launched the app, the window is shown instead. The QUIC handshake itself happens
   1080 → 1081 …) when one is taken. Settings shows the ports actually in use and
   has a copy button for each address.
 - Listeners bind `127.0.0.1` only. They require **no username or password**: a
-  browser following the system proxy cannot answer a 407 prompt, and the
-  Hy2droid rule of per-session credentials would make the three-step promise
-  fail. Any local process that can reach loopback can use the tunnel while it is
-  connected; see [Security notes](#security-notes).
+  browser following the system proxy cannot answer a 407 prompt. Any local
+  process that can reach loopback can use the tunnel while it is connected; see
+  [Security notes](#security-notes).
 - The advertised ports belong to Hy2desk's counting TCP relay, which forwards
   raw bytes to the core's internal HTTP and SOCKS5 listeners on random loopback
   ports. Forwarding raw TCP leaves both protocols untouched and gives exact
@@ -124,7 +122,7 @@ launched the app, the window is shown instead. The QUIC handshake itself happens
 **System proxy.** While connected, with *Set system proxy automatically* on
 (and the desktop supported), Hy2desk snapshots the current system proxy settings
 to `proxy-state.json`, points the HTTP (and HTTPS) proxy at `127.0.0.1:<http
-port>` and leaves everything else alone. The snapshot is restored on disconnect,
+port>` and leaves other settings unchanged. The snapshot is restored on disconnect,
 on core exit, when the app quits, and on the next launch if the previous run was
 killed before it could restore (a crash, a power cut, a force quit). A failed
 apply rolls back immediately and is retried at 2 s, 5 s, 10 s and 30 s while
@@ -232,7 +230,7 @@ app log is rotated at 2 MB.
 
 ## Settings
 
-Compact mode is the default, matching Hy2droid: every detail switch starts off.
+Compact mode is the default: every detail switch starts off.
 
 | Group | Setting | Default | Meaning |
 | --- | --- | --- | --- |
@@ -255,7 +253,7 @@ Compact mode is the default, matching Hy2droid: every detail switch starts off.
 
 Latency display: the manual latency result always appears on the profile row
 after a test; *Test latency on launch* only controls automatic measurement and
-sorting. Neither shows the server address — that stays behind *Show server
+sorting. Neither shows the server address; that stays behind *Show server
 address*.
 
 Settings and the remembered window bounds are saved in `settings.json` in the
@@ -280,22 +278,21 @@ plain text in the user config folder.
 | QUIC fast open | — | On by default; accepts each connection without waiting for the server to confirm the destination |
 
 Links using `pinSHA256` or `ech` are rejected with "Not a valid hysteria2
-link" instead of being partially imported. Sharing a profile shows the
-canonical `hysteria2://` link built by the same codec (auth and name
-percent-encoded, `+` kept literal) as a QR code and selectable text; *Copy* copies
-it to the clipboard.
+link" instead of being partially imported. The canonical `hysteria2://` link is
+built by the same codec (auth and name percent-encoded, `+` kept literal) and
+shared as a QR code and selectable text; *Copy* copies it to the clipboard.
 
 `profiles.json` stores these fields in plain JSON in the user config directory;
 passwords are not encrypted (see [Security notes](#security-notes)).
 
 ## Languages
 
-The UI ships seven languages, aligned with Hy2droid: English (base), 繁體中文
-(zh-TW), 简体中文 (zh-CN), Français, Español, العربية (right-to-left layout) and
-Русский. The base strings and both Chinese catalogues are complete. The French,
-Spanish, Arabic and Russian catalogues reuse Hy2droid's translations for shared
-strings; desktop-only strings fall back to English until translated. Language
-files live in `desktopApp/src/main/resources/i18n/<locale>.json`.
+The UI ships seven languages: English (base), 繁體中文 (zh-TW), 简体中文
+(zh-CN), Français, Español, العربية (right-to-left layout) and Русский. The base
+strings and both Chinese catalogues are complete. The French, Spanish, Arabic
+and Russian catalogues reuse existing translations for shared strings;
+desktop-only strings fall back to English until translated. Language files live
+in `desktopApp/src/main/resources/i18n/<locale>.json`.
 
 ## How it works
 
@@ -306,7 +303,7 @@ UI (Compose for Desktop, Material 3)
  │    127.0.0.1:8080 ─┬─ raw TCP ─▶ core HTTP listener (random loopback port)
  │    127.0.0.1:1080 ─┴─ raw TCP ─▶ core SOCKS5 listener (random loopback port)
  ├─ PacServer: loopback http://127.0.0.1:<port>/proxy.pac (split-routing mode)
- │    └─ PacScript: private/local hosts + chosen v2fly country list direct, rest proxy
+ │    └─ PacScript: private/local hosts + chosen direct country list direct, rest proxy
  ├─ CoreProcess: session YAML ─▶ hysteria -c <file> ─▶ read merged stdout/stderr
  ├─ LatencyProbe: throwaway core + generate_204 via its local HTTP proxy
  ├─ SystemProxyManager: snapshot → apply → restore, proxy-state.json
@@ -347,7 +344,7 @@ tests. JSON writes are atomic (temporary file then rename).
 
 | Path | Contents |
 | --- | --- |
-| `shared/` | Pure Kotlin data layer ported from Hy2droid: `Profile`, `HysteriaUri`, `HysteriaConfigBuilder`, `ProxyCredentials`, `CoreDiagnosis`, `Redact`, `ProfileMerge`, `ProfileOrdering`, plus their JVM unit tests |
+| `shared/` | Pure Kotlin data layer derived from Hy2droid: `Profile`, `HysteriaUri`, `HysteriaConfigBuilder`, `ProxyCredentials`, `CoreDiagnosis`, `Redact`, `ProfileMerge`, `ProfileOrdering`, plus their JVM unit tests |
 | `desktopApp/` | Compose Multiplatform desktop app: UI, core process, counting relay, latency probe, system proxy, desktop integration, storage, i18n (7 locales), icons, licence text |
 | `desktopApp/src/main/kotlin/.../platform/` | `SystemProxy` (Windows / macOS / Linux), `Autostart`, `DeepLink`, `SingleInstance`, `TrayMenu`, `TraySupport`, `Notifier` |
 | `desktopApp/src/main/kotlin/.../ui/` | Compose screens, theme, icons, `QrCode` (ZXing matrix), `ShareDialog` (QR + link + copy) |
@@ -409,7 +406,7 @@ CI runs it against every packaged build:
 or `hy2desk/bin/hy2desk` (Linux).
 
 **Icon generation.** `scripts/gen-icons.py` draws the app icon (the Hysteria "H"
-mark shared with Hy2droid: dark rounded plate, white bars, amber crossbar) and
+mark: dark rounded plate, white bars, amber crossbar) and
 the three tray states as power-symbol tiles matching the UI, and packs
 `icon.png`, `icon.ico` and `icon.icns` for the installers. Generated files are
 committed under `desktopApp/src/main/resources/icons/`. The UI font stack follows
@@ -422,8 +419,8 @@ are written to `logs/app.log`.
 
 ## Bundled core
 
-Hy2desk runs the official Hysteria 2 core as a child process — the same
-architecture as Hy2droid. `core/core.properties` pins:
+Hy2desk runs the official Hysteria 2 core as a child process.
+`core/core.properties` pins:
 
 - `HYSTERIA_REPO=apernet/hysteria`
 - `HYSTERIA_VERSION=v2.14.1`
@@ -472,7 +469,7 @@ that branch. It never merges automatically.
 
 Workflows live in `.github/workflows/`:
 
-- **`build.yml`** — runs on pushes to `main`, pull requests and manual dispatch.
+- **`build.yml`**: runs on pushes to `main`, pull requests and manual dispatch.
   - `checks`: style and documentation checks on Ubuntu.
   - `test`: matrix on `ubuntu-latest`, `windows-latest`, `macos-15` (arm64)
     and `macos-15-intel` (x64). Each runner fetches its pinned core with
@@ -487,16 +484,16 @@ Workflows live in `.github/workflows/`:
     artifacts.
   - `prune`: runs after the others and keeps only the newest three runs of
     `build.yml` with `scripts/prune-runs.sh`.
-- **`dco.yml`** — runs `scripts/check-dco.sh` on every pull request; no GitHub App
+- **`dco.yml`**: runs `scripts/check-dco.sh` on every pull request; no GitHub App
   is involved. A separate prune job (same-repository pull requests only, running
   the script checked out from the default branch) keeps the newest runs with
   `scripts/prune-runs.sh`.
-- **`update-core.yml`** — scheduled weekly and manual dispatch: resolves the
+- **`update-core.yml`**: scheduled weekly and manual dispatch. Resolves the
   latest upstream Hysteria release, re-pins `core/core.properties` with
   `scripts/core.sh pin`, verifies all four binaries, runs the local checks/tests
   and opens a review PR (dispatching `build.yml` on the branch). No change means
   no PR; the newest three runs are pruned.
-- **`release.yml`** — triggered by a `v*` tag: builds all four packages, runs the
+- **`release.yml`**: triggered by a `v*` tag. Builds all four packages, runs the
   packaged self-test, generates `SHA256SUMS.txt` and `BUILD-INFO.txt` (tag,
   commit, core version), and creates the GitHub Release with those assets. Its
   final step prunes older release runs with `scripts/prune-runs.sh`.
@@ -528,8 +525,8 @@ yet; there is no attestation step.
 
 4. `.github/workflows/release.yml` builds the four packages, runs the packaged
    `--self-test`, and creates the GitHub Release with the packages,
-   `SHA256SUMS.txt` and `BUILD-INFO.txt`. Check the release notes: this is alpha
-   software and the unsigned-build instructions on the release page matter.
+   `SHA256SUMS.txt` and `BUILD-INFO.txt`. Check the release notes; the
+   unsigned-build instructions on the release page apply.
 5. Do not edit a published tag or release: bump the version and tag again
    instead.
 
@@ -540,8 +537,8 @@ yet; there is no attestation step.
   test (through that server to a `generate_204` endpoint) or open the source link
   in About.
 - **Secrets at rest.** `profiles.json` (including passwords and obfuscation
-  passwords) is stored in plain text in the user's config directory, the same
-  trust model as Hy2droid. On POSIX the config, cache, log and session
+  passwords) is stored in plain text in the user's config directory. On POSIX
+  the config, cache, log and session
   directories are 0700; `profiles.json`, settings, `proxy-state.json`, pending
   links, session and latency-probe YAMLs, app/core logs and exported zips are
   0600. Session and probe YAMLs are deleted on disconnect/finish, and stale
@@ -552,16 +549,14 @@ yet; there is no attestation step.
 - **Local proxy has no password.** The HTTP and SOCKS5 listeners are bound to
   `127.0.0.1` without authentication so system-proxy users are not asked for a
   password. Any process or local user able to connect to loopback while Hy2desk
-  is connected can use the tunnel. Hy2droid instead generates per-session
-  credentials because Android's loopback is shared by every app; on a desktop the
-  system proxy's 407 prompt would break the one-button flow. This is a deliberate
-  trade-off; if you need an authenticated local proxy, use SOCKS5 over a
-  different client or wait for a future option.
+  is connected can use the tunnel. On a desktop, a 407 prompt from the system
+  proxy would interrupt every connection. This is a deliberate trade-off; if
+  you need an authenticated local proxy, use SOCKS5 with another client or wait
+  for a future option.
 - **System proxy rollback.** The snapshot is written before apply; apply failure
   restores immediately; disconnect, core exit, quit and the next launch repair a
-  stale snapshot. If a proxy edit by another app happened while Hy2desk was
-  connected, restoring overwrites it with the snapshot taken at connect time;
-  this is the same trade-off every proxy client makes.
+  stale snapshot. If a proxy edit by another app happens while Hy2desk is
+  connected, restoring overwrites it with the snapshot taken at connect time.
 - **PAC server.** The PAC auto-config server binds `127.0.0.1` only and serves
   just the generated script; the script contains the local proxy port and public
   domain suffixes, never profile credentials. Any local process can fetch it,
@@ -596,7 +591,7 @@ config directory (see [How it works](#how-it-works) for per-platform paths).
 system proxy without opening the window.
 
 **"Connected" but pages do not load.** Check the hint under the status card
-first — a bad password, TLS mismatch or blocked UDP shows up here after the
+first: a bad password, TLS mismatch or blocked UDP shows up here after the
 first request (the core is lazy). Then check that the app you are testing honours
 the system proxy (browsers do; some CLI tools and games do not). On Linux desktops
 other than GNOME/KDE, the system proxy cannot be set automatically: copy the HTTP
@@ -624,7 +619,7 @@ values.
 **The core does not start or keeps stopping.** Run `hy2desk --self-test`; if the
 bundled core is missing the build was incomplete (usually `scripts/core.sh
 fetch` was not run before packaging). If the core starts but exits immediately,
-the Diagnostics log has its last lines — a port conflict, a bad YAML value from
+the Diagnostics log has its last lines: a port conflict, a bad YAML value from
 a hand-edited profile, or a missing binary are the common causes.
 
 **Ports 8080 or 1080 are taken.** Hy2desk moves to the next free port and shows
@@ -660,74 +655,72 @@ secrets. There is no cloud sync or account.
 
 ## FAQ
 
-### Is Hy2desk free, and why is it alpha?
+### Licence and alpha status
 
-Yes, free software under AGPL-3.0, no account, no ads, no telemetry. It is alpha
-because the latest release (v0.1.1) is still being tested across the three
-platforms; expect rough edges and report them.
+Hy2desk is free software under AGPL-3.0, with no account, ads or telemetry. The
+latest release (v0.1.1) is alpha and still being tested across the three
+platforms; report bugs on GitHub.
 
-### Which systems are supported?
+### Supported systems
 
 Windows 10+ x64, macOS 12+ on Apple Silicon or Intel, and Linux x64 with GNOME or
 KDE for automatic system proxy. There are no 32-bit builds and no Linux arm64
 package yet.
 
-### Does it support Hysteria 1, TUIC, VLESS, subscriptions or rule-based routing?
+### Protocols and routing
 
-No. Hy2desk is Hysteria 2 only, one `hysteria2://` link per profile, no
+No. Hy2desk is Hysteria 2 only, with one `hysteria2://` link per profile, no
 subscriptions, no user-edited rules and no per-app routing. Its only split
 routing is the optional built-in PAC direct list (Local only, Mainland China,
-Iran or Russia) under System proxy; there is no rule editor or TUN. That is the
-point: it is the Hy2droid idea on the desktop.
+Iran or Russia) under System proxy; there is no rule editor or TUN.
 
-### Why not TUN, so every app is proxied?
+### TUN mode
 
 TUN needs a virtual network adapter and different privileged plumbing on each OS
 (Wintun on Windows, Network Extension on macOS, `/dev/net/tun` or root on
-Linux). V1 deliberately provides HTTP and SOCKS5 proxies instead: no admin
-rights, no kernel driver, no network-stack bugs. The trade-off is that apps which
-ignore proxy settings are not proxied.
+Linux). V1 provides HTTP and SOCKS5 proxies instead, with no administrator
+rights or kernel driver. The trade-off is that apps which ignore proxy settings
+are not proxied.
 
-### Why is the local proxy not password protected?
+### Local proxy authentication
 
-Because browsers using the system proxy cannot answer a 407 proxy-authentication
-prompt in the automatic flow. The listeners bind loopback only; see
+Browsers using the system proxy cannot answer a 407 proxy-authentication prompt
+in the automatic flow. The listeners bind loopback only; see
 [Security notes](#security-notes).
 
-### Why does "Connected" appear before anything has reached the server?
+### When "Connected" appears
 
-The core runs with `lazy: true`, the same as Hy2droid: the QUIC session is
-established on the first proxied request. Errors such as a wrong password or a
-blocked UDP port therefore appear as a hint after the first request, not at
-power-on.
+The core runs with `lazy: true`: the QUIC session is established on the first
+proxied request. Errors such as a wrong password or a blocked UDP port therefore
+appear as a hint after the first request, not at power-on.
 
-### Why is the macOS app version 1.0.1 when the release is 0.1.1?
+### macOS app version
 
 `jpackage` on macOS refuses an `--app-version` whose first component is zero.
 The app bundle and DMG use 1.0.1 internally; CI renames the downloaded DMG to the
 marketing version and architecture (`hy2desk-0.1.1-arm64.dmg` /
 `hy2desk-0.1.1-x64.dmg`).
 
-### Does the app collect anything or check for updates?
+### Telemetry and updates
 
 No telemetry, no crash reporting, no automatic update check. Network traffic
 goes only to your Hysteria server (and through it to the latency-probe
 `generate_204` endpoints when you test latency). Updates are a manual download
 from Releases; the About screen links to the Releases page.
 
-### How do I move my profiles to another computer?
+### Moving profiles
 
 Copy `profiles.json` (and `settings.json`) from the config directory to the same
 directory on the other machine. Secrets are stored there in plain text; transfer
 them carefully.
 
-### What does "Live traffic" count?
+### Live traffic count
 
 The bytes forwarded by the counting TCP relay for HTTP proxy and SOCKS5 TCP
 connections. Bytes that go through SOCKS5 UDP associate bypass the relay and are
 not counted. It is off by default.
 
-### Why does the latency test fail while the connection works?
+### Latency test failures
 
 The probe tries two `generate_204` endpoints through a throwaway core; if the
 server's egress or the network blocks them the probe reports *Failed* while
@@ -737,7 +730,7 @@ normal browsing still works. A *Failed* label is not a connection error.
 
 Hy2desk is free software under the GNU Affero General Public License v3.0; see
 `LICENSE`. The bundled Hysteria 2 core is MIT-licensed (Copyright 2023 Toby,
-https://github.com/apernet/hysteria). The shared data layer was ported from
+https://github.com/apernet/hysteria). The shared data layer comes from
 Hy2droid (AGPL-3.0); parts of Hy2droid derive from the MIT-licensed work of
 lry127. The PAC split-routing domain lists are derived from
 https://github.com/v2fly/domain-list-community (`data/cn`, `data/category-ir`,
@@ -749,4 +742,4 @@ is test-only under EPL-1.0.
 The full notices and licence texts are in `NOTICE` and
 `desktopApp/src/main/resources/licenses/`; the Licences screen in the app
 summarises them.
-The app icon uses the same slanting "H" mark as Hy2droid's launcher icon.
+The app icon uses a slanting "H" mark.
